@@ -162,7 +162,7 @@ Website copy / package verification
 -----------------------------------
 `public/build/` fresh Vite assets. `MaterialIcons-Regular.otf` inside both APKs;
 builds used `--no-tree-shake-icons`. Domain scan excludes `.git`, `vendor`,
-`node_modules`, `build`, `.dart_tool`, `storage`, `.venv`; no `focusautomobiles`.
+`node_modules`, `build`, `.dart_tool`, `storage`, `.venv`; no legacy-domain references.
 Package excludes `mobile`, `hardware`, `desktop`, `mcp-server`, `n8n`, `tests`,
 `.github`, `.git*`, `node_modules`, `package-lock`, `dist`, `.env`, SQLite test
 DBs, caches, logs. `mcp-server` source is repo-only; if MCP tools are needed on

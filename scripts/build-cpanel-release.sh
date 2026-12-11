@@ -5,7 +5,17 @@
 set -Eeuo pipefail
 
 APP_NAME="${APP_NAME:-triproof-cpanel}"
-RELEASE_NAME="${RELEASE_NAME:-triproof-cpanel-v2.2}"
+# Optional version name; output remains dist/triproof-cpanel-${VERSION}.zip.
+if [[ "${1:-}" == "--skip-apks" || -z "${1:-}" ]]; then
+  VERSION="v2.2"
+else
+  VERSION="$1"
+fi
+SKIP_APKS=0
+if [[ "${1:-}" == "--skip-apks" || "${2:-}" == "--skip-apks" ]]; then
+  SKIP_APKS=1
+fi
+RELEASE_NAME="${RELEASE_NAME:-triproof-cpanel-$VERSION}"
 APP_URL="${APP_URL:-https://triproofai.xyz}"
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 STAGE="${STAGE:-/tmp/triproof-cpanel-stage}"
@@ -66,8 +76,10 @@ log "Archiving committed HEAD $commit_sha (working-tree changes are not packaged
 
 factory_apk="$REPO_ROOT/mobile/build/app/outputs/flutter-apk/app-factory-release.apk"
 customer_apk="$REPO_ROOT/mobile/build/app/outputs/flutter-apk/app-customer-release.apk"
-[[ -f "$factory_apk" ]] || die "Missing Factory APK: $factory_apk. Build flavor factory with --no-tree-shake-icons first."
-[[ -f "$customer_apk" ]] || die "Missing Customer APK: $customer_apk. Build flavor customer with --no-tree-shake-icons first."
+if [[ "$SKIP_APKS" == "0" ]]; then
+  [[ -f "$factory_apk" ]] || die "Missing Factory APK: $factory_apk. Build flavor factory with --no-tree-shake-icons first. Run ./scripts/build-apks.sh (unless --skip-apks)."
+  [[ -f "$customer_apk" ]] || die "Missing Customer APK: $customer_apk. Build flavor customer with --no-tree-shake-icons first. Run ./scripts/build-apks.sh (unless --skip-apks)."
+fi
 
 verify_apk() {
   local apk="$1" app_id="$2" label="$3" version_name="${4:-}" version_code="${5:-}"
@@ -102,8 +114,12 @@ verify_apk() {
   sha256sum "$apk"
 }
 
-verify_apk "$factory_apk" com.triproof.factory 'TriProof Factory' '2.2.0' '4'
-verify_apk "$customer_apk" com.triproof.customer 'TriProof Customer' '2.2.0' '4'
+if [[ "$SKIP_APKS" == "0" ]]; then
+  verify_apk "$factory_apk" com.triproof.factory 'TriProof Factory' '2.2.0' '4'
+  verify_apk "$customer_apk" com.triproof.customer 'TriProof Customer' '2.2.0' '4'
+else
+  warn "--skip-apks: not verifying or bundling release APKs."
+fi
 
 # Clean staging. No .git contents, local .env, dev caches or SQLite test DBs.
 [[ "$STAGE" != "/" && "$STAGE" != "$REPO_ROOT" && "$STAGE" != "$HOME" ]] || die "Unsafe STAGE=$STAGE"
@@ -113,6 +129,7 @@ git archive HEAD | tar -x -C "$STAGE"
 
 # Remove non-web / development / CI / generated artifacts from staging.
 rm -rf \
+  "$STAGE/packages" \
   "$STAGE/mobile" \
   "$STAGE/hardware" \
   "$STAGE/desktop" \
@@ -122,11 +139,11 @@ rm -rf \
   "$STAGE/.github" \
   "$STAGE/.git" \
   "$STAGE/.gitignore" \
+  "$STAGE/scripts" \
   "$STAGE/phpunit.xml" \
   "$STAGE/node_modules" \
   "$STAGE/dist" \
-  "$STAGE/opencode.json" \
-  "$STAGE/mcp-server"
+  "$STAGE/opencode.json"
 
 find "$STAGE" -maxdepth 1 -name '.git*' -not -name '.gitignore' -exec rm -rf {} + 2>/dev/null || true
 # No local environment file; keep .env.example and .env.cpanel.example only.
@@ -150,8 +167,10 @@ mkdir -p "$STAGE/public/build"
 
 # Bundle both built Android release apps for /downloads.
 mkdir -p "$STAGE/public/downloads"
-cp "$factory_apk" "$STAGE/public/downloads/app-factory-release.apk"
-cp "$customer_apk" "$STAGE/public/downloads/app-customer-release.apk"
+if [[ "$SKIP_APKS" == "0" ]]; then
+  cp "$factory_apk" "$STAGE/public/downloads/app-factory-release.apk"
+  cp "$customer_apk" "$STAGE/public/downloads/app-customer-release.apk"
+fi
 
 # Verify download defaults + override support remain wired.
 grep -q "'factory_universal' => env('TRIPROOF_FACTORY_APK', '/downloads/app-factory-release.apk')" "$STAGE/config/triproof.php" \
@@ -295,8 +314,8 @@ else
     echo "-- Static MySQL/MariaDB-compatible preview + Laravel guards in actual migration."
     echo "-- On server, run: php artisan migrate --pretend --force"
     echo
-    if [[ -f "$STAGE/scripts/cpanel-migrations-mysql-preview.sql" ]]; then
-      cat "$STAGE/scripts/cpanel-migrations-mysql-preview.sql"
+    if [[ -f "$REPO_ROOT/scripts/cpanel-migrations-mysql-preview.sql" ]]; then
+      cat "$REPO_ROOT/scripts/cpanel-migrations-mysql-preview.sql"
     else
       echo "-- v2.2 additive migration preview template unavailable."
     fi
@@ -319,33 +338,41 @@ unzip -tq "$ZIP_PATH" >/dev/null
 zip_list="$(mktemp)"
 unzip -Z1 "$ZIP_PATH" > "$zip_list"
 if grep -E '(^|/)\.env$' "$zip_list"; then die ".env found in zip."; fi
-if grep -E '(^|/)\.git(/|$)|(^|/)node_modules/|(^|/)mobile/|(^|/)hardware/|(^|/)desktop/|(^|/)tests/' "$zip_list"; then
+if grep -E '(^|/)\.git(/|$)|(^|/)node_modules/|(^|/)packages/|(^|/)scripts/|(^|/)mobile/|(^|/)hardware/|(^|/)desktop/|(^|/)tests/|(^|/)mcp-server/|(^|/)n8n/|(^|/)\.github/' "$zip_list"; then
   echo "First forbidden lines:" >&2
-  grep -E '(^|/)\.git(/|$)|(^|/)node_modules/|(^|/)mobile/|(^|/)hardware/|(^|/)desktop/|(^|/)tests/' "$zip_list" | head -n5 >&2
+  grep -E '(^|/)\.git(/|$)|(^|/)node_modules/|(^|/)packages/|(^|/)scripts/|(^|/)mobile/|(^|/)hardware/|(^|/)desktop/|(^|/)tests/|(^|/)mcp-server/|(^|/)n8n/|(^|/)\.github/' "$zip_list" | head -n5 >&2
   die "Forbidden development files found in zip."
 fi
-for required in artisan vendor/autoload.php public/index.php public/.htaccess public/build/manifest.json \
-                public/downloads/app-factory-release.apk public/downloads/app-customer-release.apk \
-                .env.cpanel.example CPANEL_DEPLOY.txt MIGRATIONS_MYSQL_PREVIEW.sql; do
-  if ! grep -Fxq "$required" "$zip_list"; then
+required=(artisan vendor/autoload.php public/index.php public/.htaccess public/build/manifest.json \
+          .env.cpanel.example CPANEL_DEPLOY.txt MIGRATIONS_MYSQL_PREVIEW.sql)
+if [[ "$SKIP_APKS" == "0" ]]; then
+  required+=(public/downloads/app-factory-release.apk public/downloads/app-customer-release.apk)
+fi
+for required_entry in "${required[@]}"; do
+  if ! grep -Fxq "$required_entry" "$zip_list"; then
     echo "Available top-level + key entries:" >&2
     grep -E '^(artisan|public/|vendor/autoload|CPANEL|MIGRATIONS|\.env)' "$zip_list" | head -n20 >&2 || true
     echo "Listing lines: $(wc -l < "$zip_list")" >&2
-    die "Required zip entry missing: $required"
+    die "Required zip entry missing: $required_entry"
   fi
 done
 if grep -E '(^|/)\.env$' "$zip_list"; then die ".env found in zip."; fi
 rm -f "$zip_list"
 
-factory_zip_sha="$(unzip -p "$ZIP_PATH" public/downloads/app-factory-release.apk | sha256sum | awk '{print $1}')"
-customer_zip_sha="$(unzip -p "$ZIP_PATH" public/downloads/app-customer-release.apk | sha256sum | awk '{print $1}')"
-[[ "$(sha256sum "$factory_apk" | awk '{print $1}')" == "$factory_zip_sha" ]] || die "Factory APK checksum mismatch in zip."
-[[ "$(sha256sum "$customer_apk" | awk '{print $1}')" == "$customer_zip_sha" ]] || die "Customer APK checksum mismatch in zip."
-unzip -p "$ZIP_PATH" public/downloads/app-factory-release.apk > /tmp/triproof-factory-check.apk
-unzip -p "$ZIP_PATH" public/downloads/app-customer-release.apk > /tmp/triproof-customer-check.apk
-unzip -p /tmp/triproof-factory-check.apk assets/flutter_assets/fonts/MaterialIcons-Regular.otf >/dev/null || die "Factory MaterialIcons check from zip failed."
-unzip -p /tmp/triproof-customer-check.apk assets/flutter_assets/fonts/MaterialIcons-Regular.otf >/dev/null || die "Customer MaterialIcons check from zip failed."
-rm -f /tmp/triproof-factory-check.apk /tmp/triproof-customer-check.apk
+if [[ "$SKIP_APKS" == "0" ]]; then
+  factory_zip_sha="$(unzip -p "$ZIP_PATH" public/downloads/app-factory-release.apk | sha256sum | awk '{print $1}')"
+  customer_zip_sha="$(unzip -p "$ZIP_PATH" public/downloads/app-customer-release.apk | sha256sum | awk '{print $1}')"
+  [[ "$(sha256sum "$factory_apk" | awk '{print $1}')" == "$factory_zip_sha" ]] || die "Factory APK checksum mismatch in zip."
+  [[ "$(sha256sum "$customer_apk" | awk '{print $1}')" == "$customer_zip_sha" ]] || die "Customer APK checksum mismatch in zip."
+  unzip -p "$ZIP_PATH" public/downloads/app-factory-release.apk > /tmp/triproof-factory-check.apk
+  unzip -p "$ZIP_PATH" public/downloads/app-customer-release.apk > /tmp/triproof-customer-check.apk
+  unzip -p /tmp/triproof-factory-check.apk assets/flutter_assets/fonts/MaterialIcons-Regular.otf >/dev/null || die "Factory MaterialIcons check from zip failed."
+  unzip -p /tmp/triproof-customer-check.apk assets/flutter_assets/fonts/MaterialIcons-Regular.otf >/dev/null || die "Customer MaterialIcons check from zip failed."
+  rm -f /tmp/triproof-factory-check.apk /tmp/triproof-customer-check.apk
+else
+  factory_zip_sha="skipped"
+  customer_zip_sha="skipped"
+fi
 
 # Confirm packager didn't mutate local dev vendor or tracked files. We only read
 # local vendor; staging vendor is temporary. Print git status for caller.
@@ -358,8 +385,12 @@ log "App URL:     $APP_URL"
 log "PHP local:   $php_version (cPanel MultiPHP should match standard PHP 8.2/8.3/8.4; composer requires ^8.2)"
 log "APK factory: $factory_zip_sha"
 log "APK customer:$customer_zip_sha"
-log "MaterialIcons-Regular.otf bundled in Factory + Customer."
-log "No .env, .git, node_modules, SQLite test DBs, mobile/, hardware/, desktop/, mcp-server/, n8n/, tests/, .github/."
+if [[ "$SKIP_APKS" == "0" ]]; then
+  log "MaterialIcons-Regular.otf bundled in Factory + Customer."
+else
+  log "APK verification + bundling skipped (--skip-apks)."
+fi
+log "No .env, .git, node_modules, SQLite test DBs, packages/, scripts/, mobile/, hardware/, desktop/, mcp-server/, n8n/, tests/, .github/."
 log "MIGRATIONS_MYSQL_PREVIEW.sql + CPANEL_DEPLOY.txt + cPanel bridge/root templates included."
 if [[ -f "$DIST/.gitignore" || -f "$REPO_ROOT/.gitignore" ]]; then
   if grep -qE '(^|/)dist/?$|(^|/)dist/\*' "$REPO_ROOT/.gitignore"; then
