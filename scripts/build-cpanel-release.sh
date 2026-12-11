@@ -314,18 +314,28 @@ rm -f "$ZIP_PATH"
 zip_size="$(stat -c %s "$ZIP_PATH" 2>/dev/null || wc -c < "$ZIP_PATH")"
 zip_sha="$(sha256sum "$ZIP_PATH" | awk '{print $1}')"
 
-# Verify final artifact itself.
+# Verify final artifact itself. Materialize listing once (avoids pipeline issues).
 unzip -tq "$ZIP_PATH" >/dev/null
-if unzip -Z1 "$ZIP_PATH" | grep -E '(^|/)\.env$'; then die ".env found in zip."; fi
-if unzip -Z1 "$ZIP_PATH" | grep -E '(^|/)\.git(/|$)|(^|/)node_modules/|(^|/)mobile/|(^|/)hardware/|(^|/)desktop/|(^|/)tests/'; then
+zip_list="$(mktemp)"
+unzip -Z1 "$ZIP_PATH" > "$zip_list"
+if grep -E '(^|/)\.env$' "$zip_list"; then die ".env found in zip."; fi
+if grep -E '(^|/)\.git(/|$)|(^|/)node_modules/|(^|/)mobile/|(^|/)hardware/|(^|/)desktop/|(^|/)tests/' "$zip_list"; then
+  echo "First forbidden lines:" >&2
+  grep -E '(^|/)\.git(/|$)|(^|/)node_modules/|(^|/)mobile/|(^|/)hardware/|(^|/)desktop/|(^|/)tests/' "$zip_list" | head -n5 >&2
   die "Forbidden development files found in zip."
 fi
 for required in artisan vendor/autoload.php public/index.php public/.htaccess public/build/manifest.json \
                 public/downloads/app-factory-release.apk public/downloads/app-customer-release.apk \
                 .env.cpanel.example CPANEL_DEPLOY.txt MIGRATIONS_MYSQL_PREVIEW.sql; do
-  unzip -Z1 "$ZIP_PATH" | grep -Fxq "$required" || die "Required zip entry missing: $required"
+  if ! grep -Fxq "$required" "$zip_list"; then
+    echo "Available top-level + key entries:" >&2
+    grep -E '^(artisan|public/|vendor/autoload|CPANEL|MIGRATIONS|\.env)' "$zip_list" | head -n20 >&2 || true
+    echo "Listing lines: $(wc -l < "$zip_list")" >&2
+    die "Required zip entry missing: $required"
+  fi
 done
-if unzip -Z1 "$ZIP_PATH" | grep -E '(^|/)\.env$'; then die ".env found in zip."; fi
+if grep -E '(^|/)\.env$' "$zip_list"; then die ".env found in zip."; fi
+rm -f "$zip_list"
 
 factory_zip_sha="$(unzip -p "$ZIP_PATH" public/downloads/app-factory-release.apk | sha256sum | awk '{print $1}')"
 customer_zip_sha="$(unzip -p "$ZIP_PATH" public/downloads/app-customer-release.apk | sha256sum | awk '{print $1}')"
