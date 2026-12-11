@@ -47,5 +47,8 @@ jobs:
       - name: Run Flutter unit & widget tests
         run: flutter test
 
-      - name: Build debug APK
-        run: flutter build apk --debug
+      - name: Build Factory debug APK
+        run: flutter build apk --debug --flavor factory -t lib/main_factory.dart
+
+      - name: Build Customer debug APK
+        run: flutter build apk --debug --flavor customer -t lib/main_customer.dart
