@@ -2,11 +2,11 @@
 
 **Enterprise Supply-Chain Integrity & Anti-Counterfeiting Platform**
 
-**Current release: v2.1.1** — dynamic website trust sync, hardened QR normalization, verified offline keys, a read-only MCP server, contextual/graph RAG, provenance analytics, and air-gapped bilingual AI.
+**Current release: v2.2.0** — dual Android products (`TriProof Factory` + `TriProof Customer`), ownership-isolated operational scans, customer accounts, NodeMCU/PN532 NFC stations, a Python desktop NFC studio, a public `/downloads` portal, and combined/separate label printing with factory pairing.
 
-TriProof AI protects high-risk consumer supply chains with quota-locked purchase orders, Ed25519-signed unit labels, offline-first verification, deterministic bilingual anomaly detection, precision recalls, rework lineage, and auditable Merkle roots. The platform serves global buyers, Bangladeshi factories, administrators, station verifiers, and end consumers across a Laravel web console, a versioned JSON API, and a Flutter mobile verifier.
+TriProof AI protects high-risk consumer supply chains with quota-locked purchase orders, Ed25519-signed unit labels, offline-first verification, deterministic bilingual anomaly detection, precision recalls, rework lineage, and auditable Merkle roots. The platform serves global buyers, Bangladeshi factories, administrators, station verifiers, and end consumers across a Laravel web console, a versioned JSON API, two installable Flutter Android apps, a desktop NFC tool, and ESP8266 line-side stations.
 
-Documentation: [Architecture](ARCHITECTURE.md) · [API reference](docs/API.md) · [MCP server](docs/MCP.md) · [Setup & deployment](docs/DEPLOYMENT.md) · [Factory SOPs](docs/SOP.md) · [GS1 compliance](docs/GS1-COMPLIANCE.md) · [Checkpoint](CHECKPOINT.md) · [Mobile client](mobile/README.md) · [Database schema](schema.sql) · [Environment template](.env.example)
+Documentation: [Architecture](ARCHITECTURE.md) · [API reference](docs/API.md) · [MCP server](docs/MCP.md) · [Setup & deployment](docs/DEPLOYMENT.md) · [Factory SOPs](docs/SOP.md) · [GS1 compliance](docs/GS1-COMPLIANCE.md) · [Checkpoint](CHECKPOINT.md) · [Mobile client](mobile/README.md) · [NFC hardware](hardware/nodemcu-pn532/README.md) · [Desktop NFC Studio](desktop/triproof-nfc-studio/README.md) · [Database schema](schema.sql) · [Environment template](.env.example)
 
 ## Cryptographic core
 
@@ -39,9 +39,48 @@ No JWT is required for the public trust endpoints. If no dynamic key matches a l
 | **Administrator** (`/admin/manage`, `/dashboard`) | Add / edit / remove Global Buyers, Factories, and Factory QA Operators; Factory deletion guardrails for linked POs, serials, and users; Platform & Compliance Settings in `system_settings`; network KPIs; Chart.js unit-state analytics; Leaflet GPS risk geography; key ring and anchor audit cards |
 | **Global Buyer** | Quota-locked PO creation with factory packing window and retail expiry; signed batch generation; batch intelligence; deterministic English/বাংলা anomaly explanations; Merkle audit; precision recall; CSV/PDF exports |
 | **Factory QA** | Row-locked atomic serial signing (`generate`); smart unit packing through `#pack-dialog` with live unpackaged counts and `#min–#max` range suggestions; QR sticker sheets; CSV/PDF manifests; parent-child rework lineage reconciliation |
-| **Verifier / Public** | `/verify` station verification and `GET /v/{payload}` smart-URL product passport pages |
-| **API** | `/api/v1` JWT API for login, orders, signing, packing, verification, blacklist deltas, notifications, cartons, rework, recalls, AI analysis, and health |
-| **Mobile verifier** | Offline Ed25519 multi-key verification with embedded fallback key; editable website URL; auto/manual key-ring + blacklist sync; SQLCipher-encrypted `scan_history`; duplicate/prior-owner caches; individual deletion and full Clear History with bilingual confirmations; GPS evidence; background cloud sync |
+| **Verifier / Public** | `/verify` station verification, `GET /v/{payload}` smart-URL product passport pages, and a bilingual `/downloads` portal for both APKs + the desktop studio |
+| **Factory app** (`com.triproof.factory`) | Mandatory worker/admin login; operational QC, Labeling, Carton Packing and Dispatch stations; ownership-neutral scans; outer + inner label pairing; never claims customer ownership |
+| **Customer app** (`com.triproof.customer`) | Guest-first verification with optional registration/login, ownership history, offline Ed25519 checks and clone/recall alerts |
+| **IoT stations** | NodeMCU + PN532 USB serial and Wi-Fi HTTP reader/writer, online verification with offline Ed25519 fallback, LEDs/buzzer |
+| **Desktop NFC Studio** | Python tkinter reader/writer over USB serial or Wi-Fi/IP, local Ed25519 verification, NTAG215/216 capacity checks, read-back verification |
+| **API** | `/api/v1` JWT API for login, customer auth, orders, signing, packing, verification, IoT station checks, NFC payloads, label pairing, blacklist deltas, notifications, cartons, rework, recalls, AI analysis, and health |
+| **Mobile core** | Offline Ed25519 multi-key verification with embedded fallback key; editable website URL; auto/manual key-ring + blacklist sync; SQLCipher-encrypted `scan_history`; duplicate/prior-owner caches; individual deletion and full Clear History with bilingual confirmations; GPS evidence; background cloud sync |
+
+### Dual Android apps, desktop studio and NFC stations
+
+| Product | Application ID | Entrypoint | Behavior |
+|---|---|---|---|
+| TriProof Factory | `com.triproof.factory` | `mobile/lib/main_factory.dart` | Mandatory factory login; QC/Labeling/Carton Packing/Dispatch; operational scans with "Operational Scan — Does Not Claim Customer Ownership" |
+| TriProof Customer | `com.triproof.customer` | `mobile/lib/main_customer.dart` | Guest-first scanning; optional registration/login; ownership history |
+| Desktop NFC Studio | Python app | `desktop/triproof-nfc-studio/run.py` | USB serial or Wi-Fi/IP read/write with local Ed25519 verification |
+| NodeMCU station | ESP8266 firmware | `hardware/nodemcu-pn532/triproof_nfc_verifier/triproof_nfc_verifier.ino` | Auto-verify on tap, online + offline Ed25519 verification, LEDs/buzzer, USB JSON-lines + Wi-Fi HTTP control; separate `nfc_card_writer/nfc_card_writer.ino` |
+
+Build both APKs against the production domain:
+
+```bash
+cd mobile
+flutter pub get
+APP_URL=https://triproofai.xyz
+PUB_KEY=$(curl -fsSL "$APP_URL/.well-known/triproof-key.json" \
+  | python3 -c 'import json,sys; print(json.load(sys.stdin)["data"]["public_key_base64"])')
+
+flutter build apk --release --flavor factory -t lib/main_factory.dart --no-tree-shake-icons \
+  --build-name=2.2.0 --build-number=4 \
+  --dart-define=API_BASE_URL="$APP_URL" \
+  --dart-define=UNIVERSAL_PUBLIC_KEY="$PUB_KEY"
+
+flutter build apk --release --flavor customer -t lib/main_customer.dart --no-tree-shake-icons \
+  --build-name=2.2.0 --build-number=4 \
+  --dart-define=API_BASE_URL="$APP_URL" \
+  --dart-define=UNIVERSAL_PUBLIC_KEY="$PUB_KEY"
+```
+
+Outputs: `mobile/build/app/outputs/flutter-apk/app-factory-release.apk` and `app-customer-release.apk`. Copy them to `public/downloads/` or point `TRIPROOF_FACTORY_APK` / `TRIPROOF_CUSTOMER_APK*` at an external release URL. `MaterialIcons` must remain bundled: keep `uses-material-design: true` and always build with `--no-tree-shake-icons`.
+
+### Ownership isolation
+
+Scans carry `scan_actor_type`. `factory_worker` and `iot_station` scans run the full signature/recall/expiry checks but set `affects_ownership=false`; they never claim a device, set `owner_user_id`, or flag clones. `customer_guest` claims the scanning device token; `customer_registered` also records the authenticated customer as `owner_user_id`. Factory/admin tokens are rejected if they try to submit customer actor types, and anonymous callers cannot submit factory or registered-customer actor types.
 
 ## What it solves
 
@@ -61,7 +100,9 @@ No JWT is required for the public trust endpoints. If no dynamic key matches a l
 | Database | MySQL 8+ / MariaDB 10.6+ with `utf8mb4`; migrations are authoritative, `schema.sql` mirrors them |
 | Crypto | Ed25519 (`paragonie/sodium_compat`), SHA-256 Merkle trees, HS256 JWT |
 | Exports | Dompdf CSV/PDF manifests and `chillerlan/php-qrcode` QR sticker sheets |
-| Mobile | Flutter 3.50+, Dart 3.12+, SQLCipher, ML Kit barcode/OCR, GPS, background sync |
+| Mobile | Flutter 3.50+, Dart 3.12+, SQLCipher, ML Kit barcode/OCR, GPS, background sync; Gradle `factory` / `customer` flavors |
+| Desktop | Python 3.11+, tkinter/ttk, pyserial, requests, PyNaCl |
+| Hardware | ESP8266 NodeMCU + PN532 (I2C or SPI), ArduinoJson, rweather/Crypto |
 | Hosting | cPanel shared hosting, VPS, or managed MySQL; zero-SSH web installer included |
 
 ## Quick start (local)
@@ -116,6 +157,9 @@ Start from [.env.example](.env.example). Use placeholders in documentation; neve
 | `AI_PROVIDER`, `AI_API_KEY`, `AI_BASE_URL`, `AI_MODEL`, `AI_VISION_MODEL` | `none`, `openai` compatible, or `gemini` |
 | `ANCHOR_PROVIDER`, `ALERT_WEBHOOK_URL` | Merkle anchor provider and optional alert webhook |
 | `CORS_ALLOWED_ORIGINS`, `RATE_LIMIT_*` | Exact allowed origins and throttle overrides |
+| `TRIPROOF_IOT_DEVICE_KEY` | Shared secret for `X-TriProof-Device-Key` on `/api/v1/iot/nfc-verify` and station HTTP control |
+| `TRIPROOF_CUSTOMER_APK`, `TRIPROOF_CUSTOMER_APK_ARM64`, `TRIPROOF_CUSTOMER_APK_ARMEABI` | Customer APK URLs shown on `/downloads` |
+| `TRIPROOF_FACTORY_APK`, `TRIPROOF_DESKTOP_DOWNLOAD`, `TRIPROOF_RELEASE_NOTES_URL` | Factory APK, desktop bundle and release-notes links |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Production administrator bootstrap |
 | `TRIPROOF_DEMO_*` | Local-only demo data and login hints |
 
@@ -141,7 +185,7 @@ The deployment archive `dist/triproof-ai-cpanel.zip` contains the Laravel web ap
 3. Ensure the document root points to `public/`. If the host exposes the project root, use the included root `.htaccess` fallback.
 4. Create `.env` from `.env.example` and set `APP_ENV=production`, `APP_DEBUG=false`, `APP_URL`, `DB_*`, session/cookie security, CORS origins, and the public verification key placeholder `<UNIVERSAL_PUBLIC_KEY>` if a pre-provisioned key is used.
 5. Make `storage/`, `storage/framework/*`, `bootstrap/cache/`, and `public/uploads/` writable by the web server user.
-6. Visit `https://<YOUR_DOMAIN>/cpanel-setup.php` once. The setup script checks PHP/extensions, creates directories, clears caches, generates `APP_KEY`, `JWT_SECRET`, and Ed25519 keys, writes a locked-down `.env`, runs `php artisan migrate --force` and `php artisan db:seed --force`, then self-deletes.
+6. Visit `https://triproofai.xyz/cpanel-setup.php` once. The setup script checks PHP/extensions, creates directories, clears caches, generates `APP_KEY`, `JWT_SECRET`, and Ed25519 keys, writes a locked-down `.env`, runs `php artisan migrate --force` and `php artisan db:seed --force`, then self-deletes.
 7. If the host blocks self-deletion, remove `public/cpanel-setup.php` and any migration-runner helper immediately after setup.
 8. Verify `GET /api/v1/health`, `GET /.well-known/triproof-key.json`, admin login, buyer/factory dashboards, QR export, and a verification scan.
 9. Add the scheduler cron if not already configured by the host:
@@ -166,21 +210,46 @@ Migrations in `database/migrations/` are the source of truth. [schema.sql](schem
 
 ## Mobile client
 
-The offline verifier lives in [`mobile/`](mobile/README.md). It is a Flutter application (package `tripoof_ai_scanner`) for Android and iOS, not a native Kotlin project. **v2.1** adds editable website URLs and automatic/manual key-ring + blacklist sync. Build it with:
+The offline verifier lives in [`mobile/`](mobile/README.md). It is a Flutter application (package `tripoof_ai_scanner`) for Android and iOS, not a native Kotlin project. **v2.2** ships two Android flavors, `factory` (`com.triproof.factory`, `lib/main_factory.dart`) and `customer` (`com.triproof.customer`, `lib/main_customer.dart`), over the shared Ed25519 / QR / SQLCipher core. See [Dual Android apps](#dual-android-apps-desktop-studio-and-nfc-stations) above for the full `flutter build apk --release ... --no-tree-shake-icons` commands against `https://triproofai.xyz`, Android Studio run configs in `mobile/.run/`, and artifact paths.
 
-```bash
-cd mobile
-flutter pub get
-flutter analyze --no-fatal-infos
-flutter test
-flutter build apk --release --split-per-abi \
-  --build-name=2.1.0 --build-number=1 \
-  --dart-define=API_BASE_URL=https://<YOUR_DOMAIN> \
-  --dart-define=UNIVERSAL_PUBLIC_KEY=<UNIVERSAL_PUBLIC_KEY> \
-  --dart-define=BUILD_EPOCH_MS=1763510400000
+Release outputs are written to `mobile/build/app/outputs/flutter-apk/app-factory-release.apk` and `app-customer-release.apk`. Split-ABI customer builds are `app-customer-arm64-v8a-release.apk`, `app-customer-armeabi-v7a-release.apk`, `app-customer-x86_64-release.apk`. Copy APKs to `public/downloads/` or point `TRIPROOF_FACTORY_APK` / `TRIPROOF_CUSTOMER_APK*` at external release URLs.
+
+## Repository structure
+
+```text
+app/                                  Laravel controllers, services, policies, enums, models
+  Services/Crypto/                    Ed25519 signing + verification
+  Services/Ai/                        Contextual + hybrid + multi-hop Graph RAG
+  Services/Mcp/                       read-only MCP tool backing services
+  Services/FactoryPairingService.php  outer + inner pairing
+routes/                               web + versioned API routes
+resources/views/                      Blade public, factory, dashboard, print, downloads views
+database/migrations/                  Laravel migrations; schema.sql mirrors DDL
+mobile/
+  lib/main_factory.dart               TriProof Factory entrypoint
+  lib/main_customer.dart              TriProof Customer entrypoint
+  lib/ui/                             shared scan core + app-specific UI
+  android/app/build.gradle.kts        factory / customer flavors
+  .run/                               ready Android Studio run configurations
+desktop/triproof-nfc-studio/
+  triproof_nfc_studio/                tkinter GUI + USB/Wi-Fi + Ed25519 + TP1 tools
+  tests/                              Python unit tests
+  run.py run.sh run.bat settings.json launch + defaults
+hardware/nodemcu-pn532/
+  triproof_nfc_verifier/              NodeMCU + PN532 verifier + safe config.h
+  nfc_card_writer/                    NTAG213/215/216 writer + read-back
+  include/config.example.h            station configuration template
+  platformio.ini                      verifier + writer environments
+mcp-server/
+  bridge.js                           original stdio + HTTP bridge
+  triproof-provenance-mcp.js          focused provenance server
+  triproof-graph-rag-mcp.js           focused Graph RAG server
+  triproof-factory-iot-mcp.js         factory QC + pairing + IoT server
+  domain-server.js client.js          shared read-only transport + schema filter
+mcp.json                              ready MCP client config
+docs/                                 API, MCP, architecture deployment, SOP, compliance
+tests/                                Laravel feature + unit tests
 ```
-
-Versioned APK artifacts are written to `mobile/build/app/outputs/flutter-apk/` as `app-arm64-v8a-release.apk`, `app-armeabi-v7a-release.apk`, and `app-x86_64-release.apk`.
 
 ## Project Team
 
@@ -196,7 +265,7 @@ Versioned APK artifacts are written to `mobile/build/app/outputs/flutter-apk/` a
 
 - `POST /api/v1/mcp` exposes a read-only JSON-RPC 2.0 MCP server with five tools: 7-stage `verify_serial`, `get_batch_anomalies`, `trace_rework_lineage`, `check_recall_status`, and `get_merkle_proof`. A stdio/Streamable HTTP bridge and `mcp.json` are included.
 - `POST /api/v1/ai/ask-docs` answers documentation and compliance questions using contextual, semantically chunked retrieval over README, architecture, API reference, live docs sections, and recent operational records.
-- `ComplianceRagService` uses TF-IDF/keyword overlap with metadata boosting; `ContextualRagService` adds Anthropic-style context headers, semantic chunking, BM25 + dense retrieval over factory SOPs and GS1 guidelines.
+- `ComplianceRagService` uses TF-IDF/keyword overlap with metadata boosting; `ContextualRagService` adds Anthropic-style context headers, semantic chunking, BM25 + dense retrieval over factory SOPs and GS1 guidelines; `ProvenanceGraphService` contributes multi-hop Graph RAG provenance.
 - `ProvenanceGraphService` mirrors provenance to Neo4j when configured and falls back to SQL recursive CTEs; `SerialGapAnalyticsService` exports snapshots for DuckDB and computes German Tank estimates without locking MySQL.
 - `AiExplanationService` supports Ollama, llama.cpp, and deterministic bilingual fallback; alert webhooks are HMAC-SHA256 signed and an n8n workflow template is provided.
 - MCP requires `mcp:read` scope via JWT or API key; all services remain deterministic when external AI/graph/vector/OLAP systems are disabled. Private signing keys are never returned.

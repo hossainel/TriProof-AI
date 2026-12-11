@@ -44,4 +44,13 @@ class UserFactory extends Factory
             'language_pref' => 'bn',
         ]);
     }
+
+    public function customer(): static
+    {
+        return $this->state(fn () => [
+            'role' => UserRole::Customer,
+            'factory_id' => null,
+            'phone' => null,
+        ]);
+    }
 }

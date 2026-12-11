@@ -108,7 +108,11 @@ class BatchExportService
         PurchaseOrder $order,
         ?int $limit = null,
         ?string $batchId = null,
+        string $mode = 'combined',
     ): array {
+        if (! in_array($mode, ['combined', 'separate_outer', 'separate_inner'], true)) {
+            throw new BusinessRuleException('invalid_mode', 'Print mode must be combined, separate_outer or separate_inner.', 422);
+        }
         $query = $order->serials();
         if ($batchId) {
             $query->where('batch_id', $batchId);
@@ -139,6 +143,8 @@ class BatchExportService
                 'factory_id' => $serial->factory_id,
                 'machine_id' => $serial->machine_id,
                 'batch_id' => $serial->batch_id,
+                'unit_number' => $serial->unit_number,
+                'prod_date' => $serial->prod_date?->toDateString() ?? '—',
                 'exp_date' => $serial->exp_date?->toDateString() ?? '—',
                 'outer_url' => rtrim((string) config('app.url'), '/').'/v/'.$serial->outer_serial,
                 'outer_qr' => $this->qr(rtrim((string) config('app.url'), '/').'/v/'.$serial->outer_serial, EccLevel::M, 16),
@@ -149,6 +155,12 @@ class BatchExportService
             'truncated' => $total > $selected->count(),
             'merkle' => $order->merkle_root_hash ?: '—',
             'printedAt' => now(),
+            'mode' => $mode,
+            'modeLabel' => match ($mode) {
+                'separate_outer' => 'Outer serials only',
+                'separate_inner' => 'Inner seals only',
+                default => 'Combined outer + inner pairs',
+            },
         ];
     }
 
@@ -157,12 +169,22 @@ class BatchExportService
         ?int $limit = null,
         ?string $batchId = null,
         bool $inline = true,
+        string $mode = 'combined',
     ): Response {
-        $data = $this->qrStickerViewData($order, $limit, $batchId);
-        $pdf = Pdf::loadView('exports.qr-labels-pdf', array_merge(['order' => $order], $data))
+        $data = $this->qrStickerViewData($order, $limit, $batchId, $mode);
+        $view = match ($mode) {
+            'separate_outer', 'separate_inner' => 'exports.qr-single-labels-pdf',
+            default => 'exports.qr-labels-pdf',
+        };
+        $pdf = Pdf::loadView($view, array_merge(['order' => $order], $data))
             ->setPaper('a4', 'portrait');
 
-        $filename = 'triproof-qr-stickers-'.$order->po_number.'.pdf';
+        $suffix = match ($mode) {
+            'separate_outer' => '-outer',
+            'separate_inner' => '-inner',
+            default => '',
+        };
+        $filename = 'triproof-qr-stickers'.$suffix.'-'.$order->po_number.'.pdf';
 
         return $inline ? $pdf->stream($filename) : $pdf->download($filename);
     }

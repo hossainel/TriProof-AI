@@ -187,11 +187,17 @@ class OrderController extends Controller
             throw new BusinessRuleException('invalid_limit', 'The sticker limit must be a whole number.', 422);
         }
 
+        $mode = strtolower((string) $request->query('mode', 'combined'));
+        if (! in_array($mode, ['combined', 'separate_outer', 'separate_inner'], true)) {
+            throw new BusinessRuleException('invalid_mode', 'Print mode must be combined, separate_outer or separate_inner.', 422);
+        }
+
         $response = $exports->qrStickers(
             $po,
             $limit === null ? null : (int) $limit,
             $batch ? strtoupper($batch) : null,
             ! $request->boolean('download'),
+            $mode,
         );
         $response->headers->set('Cache-Control', 'no-store, no-cache, must-revalidate');
 

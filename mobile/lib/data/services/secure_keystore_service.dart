@@ -83,6 +83,16 @@ class SecureKeystoreService {
   static const String legacyKeyId = 'K00';
 
   final KeyValueSecureStore _store;
+
+  /// Reads a raw value from hardware-backed secure storage.
+  Future<String?> read(String key) => _store.read(key);
+
+  /// Writes a raw value to hardware-backed secure storage.
+  Future<void> write(String key, String value) => _store.write(key, value);
+
+  /// Deletes a raw value from hardware-backed secure storage.
+  Future<void> delete(String key) => _store.delete(key);
+
   final Random _csprng = Random.secure();
   final int _buildEpochMs;
 

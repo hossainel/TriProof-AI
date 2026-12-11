@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:triproof_ai_scanner/core/constants/app_theme.dart';
 import 'package:triproof_ai_scanner/domain/enums/app_language.dart';
+import 'package:triproof_ai_scanner/ui/features/auth/customer_account_sheet.dart';
 import 'package:triproof_ai_scanner/ui/view_models/app_view_model.dart';
 
 /// Persistent top app bar displaying the Offline/Online Status Pill
@@ -101,6 +102,17 @@ class TopStatusBar extends StatelessWidget implements PreferredSizeWidget {
             ],
           ),
           actions: [
+            IconButton(
+              key: const Key('account_button'),
+              tooltip: viewModel.isAuthenticated ? 'Account' : 'Sign in',
+              onPressed: () => showAccountSheet(context, viewModel),
+              icon: Icon(
+                viewModel.isAuthenticated
+                    ? Icons.account_circle_rounded
+                    : Icons.person_outline_rounded,
+                color: Colors.white,
+              ),
+            ),
             Padding(
               padding: const EdgeInsets.only(right: 12),
               child: Semantics(

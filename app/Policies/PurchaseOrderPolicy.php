@@ -2,7 +2,6 @@
 
 namespace App\Policies;
 
-use App\Enums\UserRole;
 use App\Models\PurchaseOrder;
 use App\Models\User;
 
@@ -10,11 +9,17 @@ class PurchaseOrderPolicy
 {
     public function view(User $user, PurchaseOrder $order): bool
     {
-        return match ($user->role) {
-            UserRole::Admin => true,
-            UserRole::GlobalBuyer => $order->buyer_id === $user->id,
-            UserRole::FactoryQa => $user->factory_id !== null && $order->factory_id === $user->factory_id,
-        };
+        if ($user->isAdmin()) {
+            return true;
+        }
+
+        if ($user->isBuyer()) {
+            return $order->buyer_id === $user->id;
+        }
+
+        return $user->isFactory()
+            && $user->factory_id !== null
+            && $order->factory_id === $user->factory_id;
     }
 
     public function generate(User $user, PurchaseOrder $order): bool

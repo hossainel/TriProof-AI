@@ -27,6 +27,21 @@ return [
         'scope' => 'mcp:read',
     ],
 
+    'iot' => [
+        'device_key' => env('TRIPROOF_IOT_DEVICE_KEY'),
+    ],
+
+    'downloads' => [
+        'version' => env('TRIPROOF_CUSTOMER_APP_VERSION', '2.2.0'),
+        'customer_universal' => env('TRIPROOF_CUSTOMER_APK', '/downloads/app-customer-release.apk'),
+        'customer_arm64' => env('TRIPROOF_CUSTOMER_APK_ARM64', '/downloads/app-customer-arm64-v8a-release.apk'),
+        'customer_armeabi' => env('TRIPROOF_CUSTOMER_APK_ARMEABI', '/downloads/app-customer-armeabi-v7a-release.apk'),
+        'factory_universal' => env('TRIPROOF_FACTORY_APK', '/downloads/app-factory-release.apk'),
+        'desktop' => env('TRIPROOF_DESKTOP_DOWNLOAD', '/downloads/triproof-nfc-studio.zip'),
+        'desktop_version' => env('TRIPROOF_DESKTOP_VERSION', '1.0.0'),
+        'release_notes' => env('TRIPROOF_RELEASE_NOTES_URL', ''),
+    ],
+
     'graph' => [
         'uri' => env('NEO4J_URI'),
         'user' => env('NEO4J_USER', 'neo4j'),
@@ -113,6 +128,9 @@ return [
     'roles' => [
         'global_buyer' => 'Global Buyer',
         'factory_qa' => 'Factory QA',
+        'factory_worker' => 'Factory Worker',
+        'factory_admin' => 'Factory Admin',
         'admin' => 'Administrator',
+        'customer' => 'Customer',
     ],
 ];

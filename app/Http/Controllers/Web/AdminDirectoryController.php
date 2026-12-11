@@ -34,7 +34,7 @@ class AdminDirectoryController extends Controller
                 ->get(),
             'factories' => Factory::query()->withCount(['purchaseOrders', 'serials', 'users'])->orderBy('code')->get(),
             'operators' => User::query()
-                ->where('role', UserRole::FactoryQa)
+                ->whereIn('role', [UserRole::FactoryQa, UserRole::FactoryWorker, UserRole::FactoryAdmin])
                 ->orderBy('name')
                 ->get(),
             'settings' => array_merge(SystemSetting::DEFAULTS, SystemSetting::allAsArray()),
@@ -191,7 +191,7 @@ class AdminDirectoryController extends Controller
 
     public function updateOperator(UpdateOperatorRequest $request, User $user): RedirectResponse
     {
-        $this->ensureRole($user, UserRole::FactoryQa);
+        $this->ensureRole($user, UserRole::FactoryQa, UserRole::FactoryWorker, UserRole::FactoryAdmin);
         $data = $request->validated();
 
         $user->fill([
@@ -212,7 +212,7 @@ class AdminDirectoryController extends Controller
 
     public function destroyOperator(User $user): RedirectResponse
     {
-        $this->ensureRole($user, UserRole::FactoryQa);
+        $this->ensureRole($user, UserRole::FactoryQa, UserRole::FactoryWorker, UserRole::FactoryAdmin);
 
         $user->delete();
 
@@ -235,8 +235,8 @@ class AdminDirectoryController extends Controller
         return $this->adminRedirect(__('triproof.admin.flash.settings_updated'));
     }
 
-    private function ensureRole(User $user, UserRole $role): void
+    private function ensureRole(User $user, UserRole ...$roles): void
     {
-        abort_unless($user->role === $role, 404);
+        abort_unless(in_array($user->role, $roles, true), 404);
     }
 }

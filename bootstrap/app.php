@@ -10,6 +10,7 @@ use App\Http\Middleware\EnsureRole;
 use App\Http\Middleware\OptionalApiAuth;
 use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\SetLocale;
+use App\Http\Middleware\VerifyIotDeviceKey;
 use App\Support\ApiResponse;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
@@ -43,6 +44,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'api.optional' => OptionalApiAuth::class,
             'role' => EnsureRole::class,
             'docs.accessible' => EnsureDocsAccessible::class,
+            'iot.device' => VerifyIotDeviceKey::class,
         ]);
 
         $middleware->web(append: [

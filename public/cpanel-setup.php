@@ -157,11 +157,11 @@ try {
 
     $contents = envSet($contents, 'APP_ENV', 'production');
     $contents = envSet($contents, 'APP_DEBUG', 'false');
-    $contents = envSet($contents, 'APP_URL', 'https://t.focusautomobiles.com');
+    $contents = envSet($contents, 'APP_URL', 'https://triproofai.xyz');
     $contents = envSet($contents, 'APP_KEY', $appKey);
-    $contents = envSet($contents, 'SESSION_DOMAIN', 't.focusautomobiles.com');
+    $contents = envSet($contents, 'SESSION_DOMAIN', 'triproofai.xyz');
     $contents = envSet($contents, 'SESSION_SECURE_COOKIE', 'true');
-    $contents = envSet($contents, 'CORS_ALLOWED_ORIGINS', 'https://t.focusautomobiles.com');
+    $contents = envSet($contents, 'CORS_ALLOWED_ORIGINS', 'https://triproofai.xyz');
     $contents = envSet($contents, 'TRIPROOF_DEMO_SEED', 'false');
     $contents = envSet($contents, 'TRIPROOF_SHOW_DEMO_HINTS', 'false');
     $contents = envSet($contents, 'HQ_PRIVATE_SIGNING_KEY', $privateKey);
@@ -169,7 +169,7 @@ try {
     $contents = envSet($contents, 'JWT_SECRET', $jwtSecret);
 
     if (envGet($contents, 'ADMIN_EMAIL') === '') {
-        $contents = envSet($contents, 'ADMIN_EMAIL', 'admin@t.focusautomobiles.com');
+        $contents = envSet($contents, 'ADMIN_EMAIL', 'admin@triproofai.xyz');
     }
 
     if (strlen(envGet($contents, 'ADMIN_PASSWORD')) < 12) {
@@ -319,7 +319,7 @@ try {
   <?php } ?>
 
   <h2>Open the application</h2>
-  <p><a href="https://t.focusautomobiles.com">https://t.focusautomobiles.com</a></p>
+  <p><a href="https://triproofai.xyz">https://triproofai.xyz</a></p>
 <?php } ?>
 </div>
 </body>

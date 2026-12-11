@@ -1,0 +1,9 @@
+{
+  "base_url": "https://triproofai.xyz",
+  "device_id": "desktop-nfc-studio",
+  "mode": "factory_station",
+  "serial_port": "",
+  "station_context": "qc_check",
+  "transport": "usb",
+  "wifi_host": ""
+}

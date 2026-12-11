@@ -1,11 +1,11 @@
-# TriProof AI REST API (v1 + Enterprise V2/v2.1 additions)
+# TriProof AI REST API (v1 + Enterprise V2/v2.2 additions)
 
 The mobile/partner API is versioned under `/api/v1`. The web console uses Laravel sessions and CSRF separately. This document describes the JSON API, public trust endpoints, and the public smart-URL passport. Cross-reference [Architecture](../ARCHITECTURE.md), the [main README](../README.md), and the [mobile client](../mobile/README.md).
 
 ## Base URL and conventions
 
 ```text
-https://<YOUR_DOMAIN>/api/v1
+https://triproofai.xyz/api/v1
 ```
 
 Public trust metadata and passports are served outside the API prefix:
@@ -13,6 +13,7 @@ Public trust metadata and passports are served outside the API prefix:
 ```text
 GET /.well-known/triproof-key.json
 GET /v/{payload}
+GET /downloads
 ```
 
 Send `Accept: application/json` on every API request and `Content-Type: application/json` when a body is present. Times are ISO-8601 UTC. Path parameters `po` are numeric purchase-order IDs. Factory, machine, and batch identifiers are normalized to uppercase where appropriate.
@@ -136,6 +137,57 @@ Bearer token. Revokes the current token ID.
 
 Bearer token. Returns the user object plus current key fingerprint and `key_ring`.
 
+## Customer accounts
+
+Customer accounts are for the `TriProof Customer` Android app and desktop tooling. They are isolated from factory/buyer accounts: `POST /auth/login` rejects role `customer`, and customer endpoints reject factory/buyer tokens.
+
+### `POST /auth/customer/register`
+
+Public, throttled. Email is required by the mobile app; phone-only registrations receive a placeholder email.
+
+```json
+{
+  "name": "Rima Customer",
+  "email": "rima@example.com",
+  "phone": "+8801700000000",
+  "password": "<PASSWORD>",
+  "password_confirmation": "<PASSWORD>",
+  "language_pref": "bn"
+}
+```
+
+Returns `201` with `data.token` and `data.user` exactly like `/auth/login` (role `customer`).
+
+### `POST /auth/customer/login`
+
+Public, throttled. Accepts `login` as an email address or phone number:
+
+```json
+{"login":"rima@example.com","password":"<PASSWORD>"}
+```
+
+### `GET /auth/customer/me`
+
+Bearer customer token. Returns the customer profile and owned-product count.
+
+### `GET /auth/customer/scans`
+
+Bearer customer token. Returns the customer's scan history and `data.owned_products` for the account screen.
+
+## Scan actors and ownership isolation
+
+Every scan log carries `scan_actor_type`, optional `scanner_user_id`, `station_context`, and `affects_ownership`:
+
+| Actor | Token | Ownership effect |
+|---|---|---|
+| `factory_worker` | Factory worker / QA / admin | `false` — operational history only |
+| `iot_station` | `X-TriProof-Device-Key` | `false` — line-side station only |
+| `customer_guest` | Optional / anonymous | `true` — claims the device token |
+| `customer_registered` | Customer bearer token | `true` — also records `owner_user_id` |
+
+Factory and admin tokens cannot submit `customer_guest` or `customer_registered` scans (`actor_role_mismatch`, 403). Guest callers cannot submit `factory_worker`/`iot_station` (`factory_auth_required`, 403) or `customer_registered` (`customer_auth_required`, 403).
+
+
 ## Response conventions
 
 Success:
@@ -191,8 +243,10 @@ Keys are authenticated user ID when present, otherwise client IP. Overrides: `RA
 | Role | Scope |
 |---|---|
 | `global_buyer` | Own purchase orders; create POs; generate signed batches; export, verify, recall own batches, run scoped AI analysis |
-| `factory_qa` | POs for `factory_id`; pack, export, recall own factory batches, reconcile rework, run scoped AI analysis; cannot create POs or sign serials |
-| `admin` | All POs, batches, generation, packing, exports, recalls, rework, and analysis |
+| `factory_qa`, `factory_worker` | POs for `factory_id`; operational QC/labeling/packing/dispatch scans, pack, pair labels, export, recall own factory batches, reconcile rework; cannot create POs or sign serials |
+| `factory_admin` | Factory-scoped administration and operations; pair labels and manage factory workflows |
+| `customer` | Customer app only: register/login, own scan history, registered-customer ownership claims |
+| `admin` | All POs, batches, generation, packing, exports, recalls, rework, pairing, and analysis |
 
 `PurchaseOrderPolicy` controls `view`, `generate`, `export`, `qrStickers`, and `pack`. Admin may do all. Buyers own by `buyer_id`; factory QA by `factory_id`.
 
@@ -202,6 +256,10 @@ Keys are authenticated user ID when present, otherwise client IP. Overrides: `RA
 |---|---|---|---|
 | GET | `/health` | Public | Dependency health |
 | POST | `/auth/login` | Public | JWT, key ring, offline blacklist |
+| POST | `/auth/customer/register` | Public | Create a customer account |
+| POST | `/auth/customer/login` | Public | Customer email/phone login |
+| GET | `/auth/customer/me` | Customer bearer | Customer profile |
+| GET | `/auth/customer/scans` | Customer bearer | Scan history + owned products |
 | POST | `/auth/logout` | Bearer | Revoke current token |
 | GET | `/auth/me` | Bearer | Identity and key metadata |
 | GET | `/blacklist/delta` | Public | Incremental recalled/cloned entries + Bloom filter |
@@ -217,13 +275,16 @@ Keys are authenticated user ID when present, otherwise client IP. Overrides: `RA
 | GET | `/orders/{po}/merkle` | Bearer + PO policy | Merkle audit |
 | GET | `/orders/{po}/export` | Bearer + PO policy | CSV or PDF export |
 | POST | `/units/pack-batch` | Factory/admin | Mark units packed |
+| POST | `/factory/pair-labels` | Factory/admin | Verify outer + inner label pairing |
+| GET | `/serials/{serial}/nfc-payload` | Bearer + PO policy | Exact `TP1:` NFC payload |
+| POST | `/iot/nfc-verify` | Device key header | Compact factory-station / kiosk verdict |
 | POST | `/recall/trigger` | Buyer/factory/admin | Precision batch recall |
 | POST | `/rework/reconcile` | Factory/admin | Rework lineage |
 | POST | `/notifications/mark-read` | Bearer | Mark notices read |
 | POST | `/verify/transfer-ticket` | Bearer | Ownership transfer ticket |
 | POST | `/ai/analyze` | Bearer + AI throttle | Anomaly analysis and optional OCR |
 | POST | `/ai/ask-docs` | Bearer + AI throttle | Grounded compliance/docs Q&A |
-| POST | `/mcp` | JWT `mcp:read` or API key | Five read-only MCP tools |
+| POST | `/mcp` | JWT `mcp:read` or API key | Unified + focused read-only MCP tools |
 | GET | `/.well-known/triproof-key.json` | Public | Public key ring and trust contract |
 | GET | `/v/{payload}` | Public web | Product passport page |
 
@@ -348,6 +409,8 @@ Public/optional Bearer. Anonymous callers are treated as a `GlobalBuyer` actor. 
 
 Batched requests use `logs: [...]` with distinct `sync_uuid` values. Responses use `data.results`, `data.feedback_notifications`, and `data.summary`. Replaying a `sync_uuid` returns the stored result with `duplicate: true`.
 
+Each log may include `scan_actor_type` (`factory_worker`, `iot_station`, `customer_guest`, `customer_registered`), `station_context`, and `scanner_user_id` is derived from the bearer token. Factory/IoT scans run the full signature, recall, expiry and registry checks but never claim or flag ownership. Customer scans enforce the normal claim/clone/grace rules.
+
 Payloads are canonicalized before verification: raw `/v/{OUTER_SERIAL}` smart URLs and `TP1:`-prefixed inner payloads are normalized to the canonical outer serial and compared before Ed25519 verification. The offline verifier runs the same 7-stage deterministic state machine: normalize, parse, resolve key ring, verify signature, registry lookup, recall/expiry/clone flags, and scan-history replay check. The MCP `verify_serial` tool exposes this same engine.
 
 Verdict precedence:
@@ -365,6 +428,66 @@ Verdict precedence:
 ### `POST /verify/transfer-ticket`
 
 Bearer. Current owner submits `outer_serial`, `inner_serial`, and `device_token`. Returns `data.ticket` and `expires_at` (24 hours). Issuing another ticket replaces the prior one. Recipient supplies optional `transfer_ticket` during an ordinary cross-check; redemption is single-use under the registry lock.
+
+## NFC payloads, IoT stations and label pairing
+
+### `GET /serials/{serial}/nfc-payload`
+
+Bearer token with export/policy access to the serial's PO. The `{serial}` path value may be URL-encoded. Returns the exact universal payload written to NTAG215/216 cards:
+
+```json
+{
+  "success": true,
+  "data": {
+    "nfc": {
+      "payload": "TP1:DHK04-M01-B01-000001|20261120|20271120|<base64-ed25519-signature>",
+      "outer_serial": "DHK04-M01-B01-000001|20261120|20271120",
+      "inner_serial": "<base64-ed25519-signature>",
+      "byte_length": 152,
+      "payload_hex": "<uppercase-hex>",
+      "tag_compatibility": {"ntag215": true, "ntag216": true, "ntag215_capacity": 504, "ntag216_capacity": 888}
+    }
+  }
+}
+```
+
+The payload format is exactly `TP1:<outer_serial>|<inner_signature>`. Split at the **last** `|`; the outer serial itself contains `|` date separators and may contain `|DPP:{HEX}`.
+
+### `POST /iot/nfc-verify`
+
+Device-authenticated, not user-authenticated. Send `X-TriProof-Device-Key` (or `X-TriProof-Api-Key`) matching `TRIPROOF_IOT_DEVICE_KEY`:
+
+```json
+{"payload":"TP1:<outer>|<inner>","device_id":"nodemcu-line-01","mode":"factory_station","station_context":"carton_packing"}
+```
+
+`mode` is `factory_station` or `retail_kiosk`. The response is intentionally compact (<256 bytes) for ESP8266 parsing:
+
+```json
+{"ok":true,"status":"verified_clean","led":"green","beeps":1,"serial":"<outer>","affects_ownership":false}
+```
+
+`factory_station` maps to actor `iot_station` and never claims/transfers ownership. `retail_kiosk` maps to a customer-guest actor and follows normal ownership rules. Forged/recalled/clone results return `ok:false` with `led:"red"`; expired returns yellow.
+
+### `POST /factory/pair-labels`
+
+Factory worker/admin bearer token. Verifies that the inner Ed25519 signature belongs to the exact outer serial, then records `paired_at`, `paired_by`, `station_id` and an operational `scan_logs` row with `affects_ownership=false`.
+
+```json
+{"outer_serial":"DHK04-M01-B01-000001|20261120|20271120","inner_serial":"<base64-signature>","station_id":"labeling"}
+```
+
+`station_id` is normalized to `qc_check`, `labeling`, `carton_packing` or `dispatch`. A wrong inner/outer combination returns `422` with:
+
+```
+PAIRING MISMATCH — WRONG INNER/OUTER LABEL PAIR
+```
+
+Pairing never sets `owner_user_id`, `claimed_device_token` or clone flags.
+
+### Print modes (web console)
+
+`GET /orders/{po}/qr-stickers?mode=combined|separate_outer|separate_inner` renders A4 PDFs. `combined` prints each outer + inner pair together; the separate modes print exactly one QR type per sticker sheet and suffix filenames with `-outer` / `-inner`. `limit` and `batch` filters are supported.
 
 ## Blacklist and notifications
 
@@ -500,6 +623,16 @@ Sync runs automatically at app initialization and when connectivity returns, and
 
 Public web page. Renders a product passport and DPP scorecard from a signed outer serial delivered by QR or smart URL. The outer QR contains `{APP_URL}/v/{OUTER_SERIAL}`; the inner QR contains only the private signature.
 
+### `GET /downloads`
+
+Public bilingual (EN/বাংলা) download portal linked from the public navbar and footer. It lists:
+
+- **TriProof Customer** APK — universal `app-customer-release.apk` plus optional `arm64-v8a` / `armeabi-v7a` splits (`com.triproof.customer`).
+- **TriProof Factory** APK — `app-factory-release.apk` (`com.triproof.factory`).
+- **TriProof Desktop NFC Studio** — Python reader/writer bundle.
+
+Defaults live under `/downloads/*`; set `TRIPROOF_CUSTOMER_APK`, `TRIPROOF_CUSTOMER_APK_ARM64`, `TRIPROOF_CUSTOMER_APK_ARMEABI`, `TRIPROOF_FACTORY_APK`, `TRIPROOF_DESKTOP_DOWNLOAD`, and `TRIPROOF_RELEASE_NOTES_URL` to point at GitHub Releases or a CDN. See `config/triproof.php` (`downloads` block).
+
 ## Enterprise V2 notes
 
 - Legacy `K00` serials remain unprefixed. V2 serials may start with `KNN-` and end with `|DPP:{8-HEX-DIGEST}`; the exact string is signed.
@@ -520,7 +653,7 @@ All endpoints below require either `Authorization: Bearer <JWT>` with the `mcp:r
 
 Native JSON-RPC 2.0 MCP server. Supported methods:
 
-- `initialize` — advertises `triproof-ai-mcp` v2.1.0 and tool capabilities.
+- `initialize` — advertises `triproof-ai-mcp` v2.2.0 and tool capabilities.
 - `tools/list` — returns five tools: `verify_serial`, `get_batch_anomalies`, `trace_rework_lineage`, `check_recall_status`, `get_merkle_proof`.
 - `tools/call` — invokes a tool with `params: { "name": "…", "arguments": { … } }` and returns an MCP content result with `isError`.
 
@@ -546,7 +679,7 @@ The response includes `answer_en`, `answer_bn`, `citations`, and the grounded `c
 ## cURL quick start
 
 ```bash
-BASE="https://<YOUR_DOMAIN>/api/v1"
+BASE="https://triproofai.xyz/api/v1"
 
 TOKEN=$(curl -sS -X POST "$BASE/auth/login" \
   -H 'Accept: application/json' -H 'Content-Type: application/json' \

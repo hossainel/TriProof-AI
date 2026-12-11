@@ -8,7 +8,7 @@ abstract final class AppConstants {
   /// or `--dart-define=UNIVERSAL_PUBLIC_KEY=<base64>`.
   static const String defaultUniversalPublicKeyBase64 = String.fromEnvironment(
     'UNIVERSAL_PUBLIC_KEY',
-    defaultValue:       'fzJVLyOzjNkU5yO1nunqxJbizPggpPHek3Xctb654Pw=',
+    defaultValue:       'cn2TTtHxJwkQbKseRG0BI8ZiA8nS11pRqvg9edzZh2U=',
   );
 
   /// Base URL for the TriProof Cloud Cross-Check & Recall API.
@@ -16,7 +16,7 @@ abstract final class AppConstants {
   /// Override at build time with `--dart-define=API_BASE_URL=https://...`.
   static const String apiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue:       'https://t.focusautomobiles.com',
+    defaultValue:       'https://triproofai.xyz',
   );
 
   /// Compile-time minimum build epoch (UTC milliseconds). The keystore's

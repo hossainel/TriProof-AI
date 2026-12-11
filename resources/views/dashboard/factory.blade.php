@@ -4,8 +4,8 @@
 
 @php
     $user = auth()->user();
-    $aiConfigured = in_array(config('triproof.ai.provider'), ['openai', 'gemini'], true)
-        && filled(config('triproof.ai.api_key'));
+    $aiConfigured =
+        in_array(config('triproof.ai.provider'), ['openai', 'gemini'], true) && filled(config('triproof.ai.api_key'));
 @endphp
 
 @section('content')
@@ -18,7 +18,7 @@
                         <x-icon name="factory" class="h-3 w-3" />
                         {{ __('triproof.dashboard.factory_scope', ['factory' => $user->factory_id ?: __('triproof.common.unknown')]) }}
                     </span>
-                    <span class="badge badge-neutral">{{ __('triproof.roles.'.$user->role->value) }}</span>
+                    <span class="badge badge-neutral">{{ __('triproof.roles.' . $user->role->value) }}</span>
                     <span class="badge {{ $aiConfigured ? 'badge-success' : 'badge-neutral' }}">
                         <x-icon name="sparkles" class="h-3 w-3" />
                         {{ $aiConfigured ? __('triproof.ai.configured') : __('triproof.ai.fallback') }}
@@ -27,7 +27,8 @@
                 <h2 class="mt-3 text-2xl font-semibold tracking-tight text-ink-950 sm:text-3xl">
                     {{ __('triproof.dashboard.welcome', ['name' => $user->name]) }}
                 </h2>
-                <p class="mt-1.5 max-w-2xl text-sm leading-6 text-slate-500">{{ __('triproof.dashboard.subtitle_factory') }}</p>
+                <p class="mt-1.5 max-w-2xl text-sm leading-6 text-slate-500">{{ __('triproof.dashboard.subtitle_factory') }}
+                </p>
             </div>
 
             <div class="flex flex-wrap gap-2">
@@ -35,14 +36,9 @@
                     <x-icon name="upload" class="h-4 w-4" />
                     {{ __('triproof.dashboard.rework') }}
                 </a>
-                <button
-                    type="button"
-                    class="btn btn-secondary"
-                    data-open-dialog="recall-dialog"
-                    data-factory="{{ $user->factory_id ?? '' }}"
-                    data-reset-scope
-                    data-context="{{ __('triproof.dashboard.factory_scope', ['factory' => $user->factory_id ?: __('triproof.common.unknown')]) }}"
-                >
+                <button type="button" class="btn btn-secondary" data-open-dialog="recall-dialog"
+                    data-factory="{{ $user->factory_id ?? '' }}" data-reset-scope
+                    data-context="{{ __('triproof.dashboard.factory_scope', ['factory' => $user->factory_id ?: __('triproof.common.unknown')]) }}">
                     <x-icon name="recall" class="h-4 w-4" />
                     {{ __('triproof.dashboard.recall') }}
                 </button>
@@ -55,6 +51,7 @@
     </section>
 
     @include('partials.generated-batch')
+    @include('partials.pairing-form')
     @include('partials.stats')
 
     <section id="batches" class="card mt-6 overflow-hidden">
@@ -73,7 +70,7 @@
 
     <div class="mt-6">
         @include('partials.chart-map')
-    @include('partials.intelligence-widgets')
+        @include('partials.intelligence-widgets')
     </div>
 
     <section id="anomalies" class="card mt-6 overflow-hidden">
@@ -114,14 +111,9 @@
                 <p class="section-kicker">{{ __('triproof.dashboard.recalls.subtitle') }}</p>
                 <h2 class="section-title">{{ __('triproof.dashboard.recalls.title') }}</h2>
             </div>
-            <button
-                type="button"
-                class="btn btn-secondary btn-xs"
-                data-open-dialog="recall-dialog"
-                data-factory="{{ $user->factory_id ?? '' }}"
-                data-reset-scope
-                data-context="{{ __('triproof.dashboard.factory_scope', ['factory' => $user->factory_id ?: __('triproof.common.unknown')]) }}"
-            >
+            <button type="button" class="btn btn-secondary btn-xs" data-open-dialog="recall-dialog"
+                data-factory="{{ $user->factory_id ?? '' }}" data-reset-scope
+                data-context="{{ __('triproof.dashboard.factory_scope', ['factory' => $user->factory_id ?: __('triproof.common.unknown')]) }}">
                 <x-icon name="recall" class="h-3.5 w-3.5" />
                 {{ __('triproof.dashboard.recall') }}
             </button>

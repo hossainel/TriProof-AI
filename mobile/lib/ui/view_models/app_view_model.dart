@@ -8,12 +8,15 @@ import 'package:triproof_ai_scanner/data/repositories/sync_repository.dart';
 import 'package:triproof_ai_scanner/data/repositories/verification_repository.dart';
 import 'package:triproof_ai_scanner/data/services/crypto_service.dart';
 import 'package:triproof_ai_scanner/data/services/database_helper.dart';
+import 'package:triproof_ai_scanner/data/services/auth_service.dart';
 import 'package:triproof_ai_scanner/data/services/demo_simulator_service.dart';
 import 'package:triproof_ai_scanner/data/services/location_time_service.dart';
 import 'package:triproof_ai_scanner/data/services/notification_service.dart';
 import 'package:triproof_ai_scanner/data/services/secure_keystore_service.dart';
 import 'package:triproof_ai_scanner/data/services/trust_sync_service.dart';
 import 'package:triproof_ai_scanner/domain/enums/app_language.dart';
+import 'package:triproof_ai_scanner/domain/enums/app_mode.dart';
+import 'package:triproof_ai_scanner/domain/enums/factory_station.dart';
 import 'package:triproof_ai_scanner/domain/enums/scan_mode.dart';
 import 'package:triproof_ai_scanner/domain/models/app_notification.dart';
 import 'package:triproof_ai_scanner/domain/models/scan_record.dart';
@@ -35,6 +38,8 @@ class AppViewModel extends ChangeNotifier {
     DemoSimulatorService? demoSimulatorService,
     TrustSyncService? trustSyncService,
     Uuid? uuid,
+    this.appMode = AppMode.customer,
+    AuthService? authService,
   }) : _keystoreService = keystoreService,
        _cryptoService = cryptoService,
        _databaseHelper = databaseHelper,
@@ -43,6 +48,7 @@ class AppViewModel extends ChangeNotifier {
        _notificationService = notificationService,
        _locationTimeService = locationTimeService,
        _demoSimulator = demoSimulatorService ?? DemoSimulatorService(),
+       _authService = authService ?? AuthService(keystoreService: keystoreService),
        _trustSyncService =
            trustSyncService ??
            TrustSyncService(
@@ -60,7 +66,17 @@ class AppViewModel extends ChangeNotifier {
   final LocationTimeService? _locationTimeService;
   final DemoSimulatorService _demoSimulator;
   final TrustSyncService _trustSyncService;
+  final AuthService _authService;
   final Uuid _uuid;
+
+  /// Which installable product is running (factory or customer).
+  final AppMode appMode;
+
+  AuthSession? _authSession;
+  bool _authBusy = false;
+  String? _authError;
+  List<Map<String, dynamic>> _ownedProducts = const [];
+  FactoryStation _factoryStation = FactoryStation.qcCheck;
 
   StreamSubscription<bool>? _onlineSub;
   StreamSubscription<SyncBatchOutcome>? _syncSub;
@@ -99,6 +115,35 @@ class AppViewModel extends ChangeNotifier {
 
   /// Active scanning verification mode.
   ScanMode get scanMode => _scanMode;
+
+  /// Active factory station (factory install only).
+  FactoryStation get factoryStation => _factoryStation;
+
+  /// Station choices exposed by the factory UI.
+  List<FactoryStation> get factoryStations => FactoryStation.values;
+
+  /// Restored factory or customer session, if signed in.
+  AuthSession? get authSession => _authSession;
+
+  /// Whether a factory worker/admin is signed in on the factory install.
+  bool get isFactoryAuthenticated =>
+      appMode.isFactory && (_authSession?.isFactoryRole ?? false);
+
+  /// Whether a registered customer is signed in on the customer install.
+  bool get isCustomerAuthenticated =>
+      appMode.isCustomer && (_authSession?.isCustomer ?? false);
+
+  /// Whether any authenticated session is active.
+  bool get isAuthenticated => _authSession != null;
+
+  /// Whether a login/register request is in flight.
+  bool get authBusy => _authBusy;
+
+  /// Latest safe authentication error message.
+  String? get authError => _authError;
+
+  /// Verified customer-owned products loaded from the backend.
+  List<Map<String, dynamic>> get ownedProducts => _ownedProducts;
 
   /// Whether startup initialization has completed.
   bool get isInitialized => _isInitialized;
@@ -168,6 +213,15 @@ class AppViewModel extends ChangeNotifier {
     await _keystoreService.initialize();
     await _cryptoService.warmUp();
     await _databaseHelper.database;
+    if (appMode.isFactory) {
+      _scanMode = ScanMode.factoryPackingQa;
+    }
+    _authSession = await _authService.restore();
+    if (appMode.isFactory && _authSession != null && !_authSession!.isFactoryRole) {
+      await _authService.logout();
+      _authSession = null;
+    }
+    _syncRepository.setAuthToken(_authSession?.token);
     _deviceToken = await _keystoreService.getOrCreateDeviceToken();
     _highWaterMarkUtc = await _keystoreService.getHighWaterMark();
 
@@ -265,6 +319,142 @@ class AppViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Selects the factory station context and forces factory QA scan policy.
+  void setFactoryStation(FactoryStation station) {
+    _factoryStation = station;
+    _scanMode = ScanMode.factoryPackingQa;
+    notifyListeners();
+  }
+
+  /// Signs a factory worker/admin in against the configured website.
+  Future<bool> loginFactory({
+    required String email,
+    required String password,
+  }) async {
+    _authBusy = true;
+    _authError = null;
+    notifyListeners();
+    try {
+      _authSession = await _authService.loginFactory(
+        baseUrl: _serverBaseUrl,
+        email: email,
+        password: password,
+      );
+      _syncRepository.setAuthToken(_authSession?.token);
+      _scanMode = ScanMode.factoryPackingQa;
+      _authBusy = false;
+      notifyListeners();
+      return true;
+    } on AuthException catch (e) {
+      _authError = e.message;
+    } catch (_) {
+      _authError = 'Unable to reach the TriProof server. Check the website URL.';
+    }
+    _authSession = null;
+    _authBusy = false;
+    notifyListeners();
+    return false;
+  }
+
+  /// Signs a registered customer in (optional on the customer install).
+  Future<bool> loginCustomer({
+    required String identifier,
+    required String password,
+  }) async {
+    _authBusy = true;
+    _authError = null;
+    notifyListeners();
+    try {
+      _authSession = await _authService.loginCustomer(
+        baseUrl: _serverBaseUrl,
+        identifier: identifier,
+        password: password,
+      );
+      _syncRepository.setAuthToken(_authSession?.token);
+      _authBusy = false;
+      notifyListeners();
+      await refreshOwnedProducts();
+      return true;
+    } on AuthException catch (e) {
+      _authError = e.message;
+    } catch (_) {
+      _authError = 'Unable to reach the TriProof server. Check the website URL.';
+    }
+    _authSession = null;
+    _authBusy = false;
+    notifyListeners();
+    return false;
+  }
+
+  /// Registers a new customer account and signs in.
+  Future<bool> registerCustomer({
+    required String name,
+    required String email,
+    required String password,
+    String? phone,
+  }) async {
+    _authBusy = true;
+    _authError = null;
+    notifyListeners();
+    try {
+      _authSession = await _authService.registerCustomer(
+        baseUrl: _serverBaseUrl,
+        name: name,
+        email: email,
+        password: password,
+        phone: phone,
+      );
+      _syncRepository.setAuthToken(_authSession?.token);
+      _authBusy = false;
+      notifyListeners();
+      return true;
+    } on AuthException catch (e) {
+      _authError = e.message;
+    } catch (_) {
+      _authError = 'Unable to reach the TriProof server. Check the website URL.';
+    }
+    _authSession = null;
+    _authBusy = false;
+    notifyListeners();
+    return false;
+  }
+
+  /// Loads verified customer-owned products for the profile sheet.
+  Future<void> refreshOwnedProducts() async {
+    final session = _authSession;
+    if (session == null || !session.isCustomer) {
+      _ownedProducts = const [];
+      return;
+    }
+    try {
+      _ownedProducts = await _authService.fetchOwnedProducts(
+        baseUrl: _serverBaseUrl,
+        session: session,
+      );
+    } on AuthException catch (e) {
+      _authError = e.message;
+    } catch (_) {
+      _authError = 'Could not load ownership history.';
+    }
+    notifyListeners();
+  }
+
+  /// Clears the active session and any cached ownership history.
+  Future<void> logout() async {
+    await _authService.logout();
+    _authSession = null;
+    _ownedProducts = const [];
+    _authError = null;
+    _syncRepository.setAuthToken(null);
+    notifyListeners();
+  }
+
+  /// Clears the last authentication error shown in the account UI.
+  void clearAuthError() {
+    _authError = null;
+    notifyListeners();
+  }
+
   /// Starts a fresh pallet/shelf inspection session in Factory QA Mode.
   void resetQaSession() {
     _qaSessionId = 'QA-${_uuid.v4()}';
@@ -282,6 +472,9 @@ class AppViewModel extends ChangeNotifier {
     final useSession =
         _scanMode == ScanMode.factoryPackingQa || forceActivePalletSession;
     final sessionId = useSession ? _qaSessionId : 'CONSUMER-${_uuid.v4()}';
+    final actorType = appMode.isFactory
+        ? 'factory_worker'
+        : (isCustomerAuthenticated ? 'customer_registered' : 'customer_guest');
 
     final result = await _verificationRepository.verifyOffline(
       outerSerial: outerSerial,
@@ -289,6 +482,8 @@ class AppViewModel extends ChangeNotifier {
       mode: _scanMode,
       sessionId: sessionId,
       overridePublicKeyBytes: overridePublicKeyBytes,
+      scanActorType: actorType,
+      stationContext: appMode.isFactory ? _factoryStation.apiValue : null,
     );
 
     if (useSession) {

@@ -175,6 +175,58 @@ class QrStickerTest extends TestCase
         $this->actingAs($buyer)->getJson(route('orders.qr-stickers', ['po' => $order]))->assertStatus(422);
     }
 
+    public function test_separate_outer_and_inner_print_modes_render_single_qr_sheets(): void
+    {
+        [$order, $buyer] = $this->makeOrder(6);
+        $this->generateSerials($order, $buyer, 2, 'M01', 'B01');
+        $serials = $order->serials()->orderBy('unit_number')->get();
+
+        $decode = function (string $dataUri): string {
+            $png = base64_decode(substr($dataUri, strlen('data:image/png;base64,')), true);
+            $this->assertNotFalse($png);
+
+            return (new QRCode)->readFromBlob($png)->data;
+        };
+
+        $outerData = app(BatchExportService::class)->qrStickerViewData($order, 2, null, 'separate_outer');
+        $outerHtml = view('exports.qr-single-labels-pdf', array_merge(['order' => $order], $outerData))->render();
+        $this->assertStringContainsString('OUTER QR ONLY', $outerHtml);
+        $this->assertStringNotContainsString('INNER QR ONLY', $outerHtml);
+        $this->assertStringNotContainsString($outerData['serials'][0]['inner_qr'], $outerHtml);
+        $this->assertSame(
+            rtrim((string) config('app.url'), '/').'/v/'.$serials[0]->outer_serial,
+            $decode($outerData['serials'][0]['outer_qr'])
+        );
+
+        $innerData = app(BatchExportService::class)->qrStickerViewData($order, 2, null, 'separate_inner');
+        $innerHtml = view('exports.qr-single-labels-pdf', array_merge(['order' => $order], $innerData))->render();
+        $this->assertStringContainsString('INNER QR ONLY', $innerHtml);
+        $this->assertStringNotContainsString('OUTER QR ONLY', $innerHtml);
+        $this->assertStringNotContainsString($innerData['serials'][0]['outer_qr'], $innerHtml);
+        $this->assertSame($serials[0]->inner_serial, $decode($innerData['serials'][0]['inner_qr']));
+
+        $outerResponse = $this->actingAs($buyer)->get(route('orders.qr-stickers', [
+            'po' => $order,
+            'limit' => 2,
+            'mode' => 'separate_outer',
+        ]));
+        $outerResponse->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->assertStringContainsString('-outer-', $outerResponse->headers->get('Content-Disposition') ?? '');
+
+        $innerResponse = $this->actingAs($buyer)->get(route('orders.qr-stickers', [
+            'po' => $order,
+            'limit' => 2,
+            'mode' => 'separate_inner',
+        ]));
+        $innerResponse->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->assertStringContainsString('-inner-', $innerResponse->headers->get('Content-Disposition') ?? '');
+
+        $this->actingAs($buyer)->getJson(route('orders.qr-stickers', [
+            'po' => $order,
+            'mode' => 'bogus',
+        ]))->assertStatus(422);
+    }
+
     public function test_pristine_legacy_yyyymmdd_direct_scan_is_authentic(): void
     {
         $crypto = app(SerialCryptoService::class);

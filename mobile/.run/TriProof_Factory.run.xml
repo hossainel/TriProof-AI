@@ -1,0 +1,7 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="TriProof Factory" type="FlutterRunConfigurationType" factoryName="Flutter">
+    <option name="filePath" value="$PROJECT_DIR$/lib/main_factory.dart" />
+    <option name="additionalArgs" value="--flavor factory --no-tree-shake-icons --dart-define=API_BASE_URL=https://triproofai.xyz" />
+    <method v="2" />
+  </configuration>
+</component>

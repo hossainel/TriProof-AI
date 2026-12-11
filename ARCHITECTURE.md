@@ -27,7 +27,7 @@ The design keeps signing authority centralized, verification portable, business 
 | Crypto | Ed25519 via native sodium or `paragonie/sodium_compat`; SHA-256; HS256 JWT via `firebase/php-jwt` |
 | Exports | Dompdf, `chillerlan/php-qrcode`, streamed CSV |
 | AI | OpenAI-compatible / Gemini HTTP clients with deterministic bilingual fallback |
-| Mobile | Flutter 3.50+, Dart 3.12+, SQLCipher, ML Kit, geolocator, connectivity_plus, `package:http` dynamic trust sync |
+| Mobile | Flutter 3.50+, Dart 3.12+, SQLCipher, ML Kit, geolocator, connectivity_plus, `package:http` dynamic trust sync; `factory` and `customer` Gradle flavors over one shared core |
 | Hosting | cPanel shared hosting or VPS; zero-SSH `public/cpanel-setup.php` installer |
 
 No SPA framework is used. Server-rendered Blade views share the same services as the JSON API.
@@ -105,7 +105,11 @@ routes/web.php, routes/api.php
 public/cpanel-setup.php              # self-cleaning zero-SSH installer
 schema.sql
 docs/API.md
-mobile/                              # Flutter verifier
+mobile/                              # dual Android apps (factory + customer) + shared core
+  lib/main_factory.dart              # mandatory factory login entrypoint
+  lib/main_customer.dart             # guest-first customer entrypoint
+  lib/ui/features/auth/              # factory login and optional customer account
+  lib/ui/features/factory/           # outer + inner pairing screen
   lib/data/services/trust_sync_service.dart  # website key ring + blacklist sync
   lib/domain/models/trust_key.dart           # cached key-ring entry
   lib/ui/core/widgets/website_sync_card.dart # bilingual URL + update UI
@@ -117,11 +121,11 @@ Migrations are authoritative; `schema.sql` is their DDL mirror. The domain table
 
 | Table | Purpose and key fields |
 |---|---|
-| `users` | `name`, `email`, custom `password_hash`, `role` (`global_buyer`, `factory_qa`, `admin`), `language_pref`, nullable `factory_id` |
+| `users` | `name`, `email`, nullable unique `phone`, custom `password_hash`, `role` (`global_buyer`, `factory_qa`, `factory_worker`, `factory_admin`, `customer`, `admin`), `language_pref`, nullable `factory_id` |
 | `factories` | `code` unique, `name_en`, `name_bn`, `location`, `contact_email`, `is_active`; deletion guarded by PO/serial/user references |
 | `purchase_orders` | `po_number` unique, `buyer_id` FK, `factory_id`, `authorized_quota`, `generated_count`, `factory_expiry_days`, `retail_expiry_days`, `merkle_root_hash`, `dpp_metadata`, `dpp_digest` |
-| `serial_registry` | One signed unit: `outer_serial` unique, `inner_serial`, `unit_hash` unique, factory/machine/batch/unit coordinates, dates, `status`, claim token/time/GPS, `rework_parent_serial` |
-| `scan_logs` | Append-only verification ledger keyed by `sync_uuid`; offline/cloud verdicts, GPS, device, scan sequence |
+| `serial_registry` | One signed unit: `outer_serial` unique, `inner_serial`, `unit_hash` unique, factory/machine/batch/unit coordinates, dates, `status`, claim token/time/GPS, `owner_user_id`, pairing fields (`paired_at`, `paired_by`, `station_id`), `rework_parent_serial` |
+| `scan_logs` | Append-only verification ledger keyed by `sync_uuid`; `scan_actor_type` (`factory_worker`, `iot_station`, `customer_guest`, `customer_registered`), optional `scanner_user_id`, `affects_ownership`, `station_context`, offline/cloud verdicts, GPS, device, scan sequence |
 | `notifications` | Bilingual device inbox with severities `info`, `warning`, `critical_clone`, `recall_alert` |
 | `ai_anomaly_reports` | Clone/ghost/rework/defect findings with bilingual explanations and affected-unit JSON |
 | `recall_events` | Precision recall audit with factory/machine/batch, affected count, reason, trigger user |
@@ -256,7 +260,7 @@ The Flutter client lives in [`mobile/`](mobile/README.md). Its pipeline is:
 5. Cached blacklist and Bloom-filter warning path.
 6. Session duplicate and prior-owner cache checks.
 
-`DatabaseHelper` opens SQLCipher database `triproof_scanner_v1.db` (version 2) with a 256-bit key from `flutter_secure_storage`. Tables are `scan_history`, `cached_blacklist`, `notifications_inbox`, and `app_meta`. Trust metadata in `app_meta` uses `server_base_url`, `synced_key_ring_json`, and `last_trust_sync_at`. The in-memory mirrors are rebuilt on open and invalidated on writes.
+`DatabaseHelper` opens SQLCipher database `triproof_scanner_v1.db` (version 3; scan actor + station columns) with a 256-bit key from `flutter_secure_storage`. Tables are `scan_history`, `cached_blacklist`, `notifications_inbox`, and `app_meta`. Trust metadata in `app_meta` uses `server_base_url`, `synced_key_ring_json`, and `last_trust_sync_at`. The in-memory mirrors are rebuilt on open and invalidated on writes.
 
 - `deleteScanRecord(syncUuid)` deletes one scan and invalidates `_sessionSerialCache` and `_priorOwnerScanCache`.
 - `clearScanHistory()` deletes every scan row and invalidates the same caches. The UI exposes this as **Clear All History**.
@@ -265,6 +269,8 @@ The Flutter client lives in [`mobile/`](mobile/README.md). Its pipeline is:
 `TrustSyncService` auto-syncs on initialization and online transitions, and can be triggered manually from the bilingual **Update Offline Data from Website** card. It normalizes the entered URL, rejects empty/invalid key rings, persists keys plus blacklist/Bloom data, and records the server timestamp. Traffic is limited by a 10-second timeout and the 50 KB blacklist budget.
 
 Connectivity transitions also trigger store-and-forward sync: upload pending scans with `scan_seq`, provision the key ring, fetch notifications, blacklist deltas, Bloom filter, and advance the clock high-water mark from `server_time`.
+
+`AppMode` is compiled per entrypoint (`factory` or `customer`). The factory app requires a `factory_qa`, `factory_worker`, `factory_admin` or `admin` login and sends `scan_actor_type=factory_worker` plus a station context. Its scans are ownership-neutral. The customer app starts as `customer_guest` and switches to `customer_registered` after optional registration/login, which attaches `owner_user_id` on a successful claim. The factory-only pairing screen calls `POST /api/v1/factory/pair-labels` and never changes ownership.
 
 ## 12. Security controls
 
@@ -298,8 +304,9 @@ VPS deployments run the equivalent Composer, npm, key, migration, seeder, and op
 - V2 is additive: legacy `K00` serials, the `logs` cross-check envelope, mobile endpoints, demo trust root, and English `O1/I1` sticker sheets remain compatible.
 - Key rotation, DPP digests, carton Merkle proofs, offline Bloom warnings, device attestation, local anchors, webhooks, and smart-URL passports extend V1 without breaking existing clients.
 - v2.1 adds runtime trust discovery for installable APKs: keys/blacklist can follow any deployed website without a rebuild, while the compile-time universal key remains the last-resort fallback. QR normalization accepts raw smart URLs and `TP1:`-prefixed inner payloads before signature verification.
+- v2.2 splits the mobile product into factory and customer flavors over one verification core, adds customer accounts and ownership history, isolates operational scans from ownership, adds NodeMCU/PN532 USB+Wi-Fi stations and a Python desktop NFC studio, exposes `/downloads`, and adds combined/separate label print modes plus factory outer/inner pairing.
 - A native read-only MCP server (`POST /api/v1/mcp`) maps JSON-RPC tools onto existing verification, Merkle, anomaly, and documentation services behind JWT auth and a dedicated rate limiter.
 - `ComplianceRagService` builds contextual, variable-length semantic chunks from repository docs, live `doc_sections`, anomalies, and recalls; TF-IDF retrieval with metadata boosting feeds grounded chunks into `AnomalyAnalysisService` and the `POST /api/v1/ai/ask-docs` endpoint with a deterministic citation-backed fallback.
-- The MCP surface exposes five read-only tools behind `mcp:read` JWT/API-key scope; `McpToolService` owns deterministic verification, anomaly, lineage, recall, and Merkle-proof logic.
-- `ProvenanceGraphService` syncs factories, POs, cartons, serial rework links, and scans to Neo4j when configured, otherwise computing blast-radius subgraphs with SQL recursive CTEs. `ContextualRagService` adds contextual headers and hybrid BM25/dense retrieval over SOP and GS1 corpora with optional Qdrant-compatible vector store.
+- The MCP surface exposes read-only tools behind `mcp:read` JWT/API-key scope; `McpToolService` owns deterministic verification, anomaly, lineage, recall, and Merkle-proof logic.
+- `ProvenanceGraphService` syncs factories, POs, cartons, serial rework links, and scans to Neo4j when configured, otherwise computing blast-radius subgraphs with SQL recursive CTEs. `ContextualRagService` adds contextual headers and hybrid BM25/dense retrieval over SOP and GS1 corpora with optional Qdrant-compatible vector store, then appends matching multi-hop Graph RAG neighborhoods (Factory/PO/Batch/Carton/Rework/Clone) when a serial/batch/factory/PO node can be resolved. `ComplianceRagService` merges the same Graph RAG chunks into its citation-backed retrieval. Neo4j-offline uses the deterministic SQL recursive-CTE fallback.
 - `SerialGapAnalyticsService` exports immutable NDJSON/Parquet snapshots for DuckDB and computes `N_hat = m + (m/k) - 1` in pure PHP so verification tables are never locked; `AiExplanationService` adds Ollama/llama.cpp runtimes with deterministic bilingual fallback.

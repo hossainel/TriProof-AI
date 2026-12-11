@@ -116,6 +116,7 @@ class FakeCloudApiClient implements CloudApiClient {
   Future<CrossCheckBatchResponse> postOnlineCrossCheck({
     required String deviceToken,
     required List<ScanRecord> records,
+    String? authToken,
   }) async {
     postCalls++;
     return CrossCheckBatchResponse(

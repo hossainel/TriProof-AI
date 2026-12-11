@@ -143,7 +143,7 @@ void main() {
           referenceUtc: currentClockUtc,
         );
         final smartUrl =
-            'https://t.focusautomobiles.com/v/${Uri.encodeComponent(pair.outerSerialOrOcr)}';
+            'https://triproofai.xyz/v/${Uri.encodeComponent(pair.outerSerialOrOcr)}';
 
         final result = await repository.verifyOffline(
           outerSerial: smartUrl,
@@ -172,7 +172,7 @@ void main() {
           referenceUtc: currentClockUtc,
         );
         final outerQr =
-            'https://t.focusautomobiles.com/v/${Uri.encodeComponent(pair.outerSerialOrOcr)}';
+            'https://triproofai.xyz/v/${Uri.encodeComponent(pair.outerSerialOrOcr)}';
         final innerQr = 'TP1:${pair.innerSerial}';
 
         expect(outerQr, contains('%7C'));

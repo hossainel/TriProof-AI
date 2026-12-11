@@ -2,18 +2,53 @@
   "mcpServers": {
     "triproof": {
       "command": "node",
-      "args": ["mcp-server/bridge.js"],
+      "args": [
+        "mcp-server/bridge.js"
+      ],
       "env": {
         "MCP_TRANSPORT": "stdio",
-        "TRIPROOF_BASE_URL": "https://t.focusautomobiles.com",
+        "TRIPROOF_BASE_URL": "https://triproofai.xyz",
         "TRIPROOF_MCP_API_KEY": "${TRIPROOF_MCP_API_KEY}"
       }
     },
     "triproof-http": {
-      "url": "https://t.focusautomobiles.com/api/v1/mcp",
+      "url": "https://triproofai.xyz/api/v1/mcp",
       "headers": {
         "X-TriProof-Api-Key": "${TRIPROOF_MCP_API_KEY}",
         "Accept": "application/json, text/event-stream"
+      }
+    },
+    "triproof-provenance-mcp": {
+      "command": "node",
+      "args": [
+        "mcp-server/triproof-provenance-mcp.js"
+      ],
+      "env": {
+        "MCP_TRANSPORT": "stdio",
+        "TRIPROOF_BASE_URL": "https://triproofai.xyz",
+        "TRIPROOF_MCP_API_KEY": "${TRIPROOF_MCP_API_KEY}"
+      }
+    },
+    "triproof-graph-rag-mcp": {
+      "command": "node",
+      "args": [
+        "mcp-server/triproof-graph-rag-mcp.js"
+      ],
+      "env": {
+        "MCP_TRANSPORT": "stdio",
+        "TRIPROOF_BASE_URL": "https://triproofai.xyz",
+        "TRIPROOF_MCP_API_KEY": "${TRIPROOF_MCP_API_KEY}"
+      }
+    },
+    "triproof-factory-iot-mcp": {
+      "command": "node",
+      "args": [
+        "mcp-server/triproof-factory-iot-mcp.js"
+      ],
+      "env": {
+        "MCP_TRANSPORT": "stdio",
+        "TRIPROOF_BASE_URL": "https://triproofai.xyz",
+        "TRIPROOF_MCP_API_KEY": "${TRIPROOF_MCP_API_KEY}"
       }
     }
   }

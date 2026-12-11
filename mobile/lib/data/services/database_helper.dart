@@ -32,7 +32,7 @@ class DatabaseHelper {
        _testDatabaseOpener = testDatabaseOpener;
 
   static const String _databaseName = 'triproof_scanner_v1.db';
-  static const int _databaseVersion = 2;
+  static const int _databaseVersion = 3;
 
   /// Key under which the cloud bloom filter JSON is stored in `app_meta`.
   static const String bloomFilterMetaKey = 'bloom_filter';
@@ -151,7 +151,9 @@ class DatabaseHelper {
         scan_mode TEXT NOT NULL DEFAULT 'consumer_unboxing',
         session_id TEXT NOT NULL DEFAULT '',
         latency_ms INTEGER NOT NULL DEFAULT 0,
-        scan_seq INTEGER NOT NULL DEFAULT 0
+        scan_seq INTEGER NOT NULL DEFAULT 0,
+        scan_actor_type TEXT NOT NULL DEFAULT 'customer_guest',
+        station_context TEXT
       )
     ''');
 
@@ -209,7 +211,7 @@ class DatabaseHelper {
     }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
-  /// Migrates legacy databases to schema v2.
+  /// Migrates legacy databases to schema v3.
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
     if (oldVersion < 2) {
       await db.execute(
@@ -222,6 +224,15 @@ class DatabaseHelper {
           value TEXT NOT NULL
         )
       ''');
+    }
+    if (oldVersion < 3) {
+      await db.execute(
+        'ALTER TABLE $tableScanHistory ADD COLUMN '
+        "scan_actor_type TEXT NOT NULL DEFAULT 'customer_guest'",
+      );
+      await db.execute(
+        'ALTER TABLE $tableScanHistory ADD COLUMN station_context TEXT',
+      );
     }
   }
 
@@ -256,6 +267,8 @@ class DatabaseHelper {
       sessionId: record.sessionId,
       latencyMs: record.latencyMs,
       scanSeq: record.scanSeq,
+      scanActorType: record.scanActorType,
+      stationContext: record.stationContext,
     );
 
     if (record.sessionId.isNotEmpty) {

@@ -4,9 +4,13 @@ use App\Http\Controllers\Api\AiController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\BlacklistDeltaController;
 use App\Http\Controllers\Api\CartonController;
+use App\Http\Controllers\Api\CustomerAuthController;
 use App\Http\Controllers\Api\DeviceAttestationController;
+use App\Http\Controllers\Api\FactoryPairingController;
 use App\Http\Controllers\Api\HealthController;
+use App\Http\Controllers\Api\IotController;
 use App\Http\Controllers\Api\McpController;
+use App\Http\Controllers\Api\NfcPayloadController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\OfflineBlacklistController;
 use App\Http\Controllers\Api\PackingController;
@@ -20,6 +24,21 @@ Route::get('/health', HealthController::class)->middleware('throttle:triproof-ap
 
 Route::post('/auth/login', [AuthController::class, 'login'])
     ->middleware('throttle:triproof-login');
+
+Route::prefix('auth/customer')->group(function () {
+    Route::post('/register', [CustomerAuthController::class, 'register'])
+        ->middleware('throttle:triproof-login');
+    Route::post('/login', [CustomerAuthController::class, 'login'])
+        ->middleware('throttle:triproof-login');
+
+    Route::middleware(['api.auth', 'role:customer', 'throttle:triproof-api'])->group(function () {
+        Route::get('/me', [CustomerAuthController::class, 'me']);
+        Route::get('/scans', [CustomerAuthController::class, 'scans']);
+    });
+});
+
+Route::post('/iot/nfc-verify', [IotController::class, 'nfcVerify'])
+    ->middleware(['iot.device', 'throttle:triproof-verify']);
 
 Route::get('/blacklist/delta', BlacklistDeltaController::class)
     ->middleware('throttle:triproof-api');
@@ -40,6 +59,12 @@ Route::middleware(['api.auth', 'throttle:triproof-api'])->group(function () {
     Route::post('/orders', [PurchaseOrderController::class, 'store']);
     Route::post('/orders/generate-batch', [PurchaseOrderController::class, 'generateBatch']);
     Route::get('/orders/{po}/merkle', [PurchaseOrderController::class, 'merkle']);
+    Route::get('/serials/{serial}/nfc-payload', [NfcPayloadController::class, 'show'])
+        ->where('serial', '.*')
+        ->middleware('throttle:triproof-export');
+
+    Route::post('/factory/pair-labels', [FactoryPairingController::class, 'store'])
+        ->middleware(['role:factory_qa,factory_worker,factory_admin,admin', 'throttle:triproof-verify']);
 
     Route::post('/units/pack-batch', [PackingController::class, 'pack']);
     Route::post('/recall/trigger', [RecallController::class, 'trigger']);

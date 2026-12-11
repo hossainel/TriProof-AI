@@ -111,6 +111,7 @@ abstract interface class CloudApiClient {
   Future<CrossCheckBatchResponse> postOnlineCrossCheck({
     required String deviceToken,
     required List<ScanRecord> records,
+    String? authToken,
   });
 
   /// Fetches notifications (`GET /api/v1/notifications/{device_token}`) and
@@ -144,6 +145,7 @@ class HttpCloudApiClient implements CloudApiClient {
   Future<CrossCheckBatchResponse> postOnlineCrossCheck({
     required String deviceToken,
     required List<ScanRecord> records,
+    String? authToken,
   }) async {
     final uri = Uri.parse('$baseUrl${AppConstants.onlineCrossCheckPath}');
     final response = await _client
@@ -153,6 +155,8 @@ class HttpCloudApiClient implements CloudApiClient {
             HttpHeaders.contentTypeHeader: 'application/json; charset=UTF-8',
             HttpHeaders.acceptHeader: 'application/json',
             'X-TriProof-Device-Token': deviceToken,
+            if (authToken != null && authToken.isNotEmpty)
+              HttpHeaders.authorizationHeader: 'Bearer $authToken',
           },
           body: jsonEncode({
             'device_token': deviceToken,

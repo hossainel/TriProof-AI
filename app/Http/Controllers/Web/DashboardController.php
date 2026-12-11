@@ -35,7 +35,7 @@ class DashboardController extends Controller
 
         return match ($user->role) {
             UserRole::Admin => view('dashboard.admin', $data),
-            UserRole::FactoryQa => view('dashboard.factory', $data),
+            UserRole::FactoryQa, UserRole::FactoryWorker, UserRole::FactoryAdmin => view('dashboard.factory', $data),
             default => view('dashboard.buyer', $data),
         };
     }
@@ -115,7 +115,7 @@ class DashboardController extends Controller
             ->get(['id', 'name', 'email']);
 
         $legacyFactoryCodes = User::query()
-            ->where('role', UserRole::FactoryQa)
+            ->whereIn('role', [UserRole::FactoryQa, UserRole::FactoryWorker, UserRole::FactoryAdmin])
             ->whereNotNull('factory_id')
             ->distinct()
             ->pluck('factory_id')

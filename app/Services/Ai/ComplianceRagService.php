@@ -20,6 +20,7 @@ class ComplianceRagService
 
     public function __construct(
         private readonly AnomalyAnalysisService $analysis,
+        private readonly ContextualRagService $contextualRag,
     ) {}
 
     /**
@@ -182,7 +183,16 @@ class ComplianceRagService
             return $comparison !== 0 ? $comparison : strcmp((string) $left['citation'], (string) $right['citation']);
         });
 
-        return array_slice($scored, 0, max(1, min(20, $limit)));
+        $limit = max(1, min(20, $limit));
+        $graphChunks = $this->contextualRag->graphChunks($query);
+
+        if ($graphChunks === []) {
+            return array_slice($scored, 0, $limit);
+        }
+
+        $keep = array_slice($scored, 0, max(0, $limit - count($graphChunks)));
+
+        return array_slice(array_merge($keep, $graphChunks), 0, $limit);
     }
 
     /**

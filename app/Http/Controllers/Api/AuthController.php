@@ -32,6 +32,12 @@ class AuthController extends Controller
             ]);
         }
 
+        if ($user->isCustomer()) {
+            throw ValidationException::withMessages([
+                'email' => ['Customer accounts must sign in through the TriProof Customer app.'],
+            ]);
+        }
+
         $token = $jwt->issue($user);
         $blacklistPackage = $blacklist->build();
         $publicKey = (string) config('triproof.crypto.public_key');
@@ -88,6 +94,7 @@ class AuthController extends Controller
             'id' => $user->id,
             'name' => $user->name,
             'email' => $user->email,
+            'phone' => $user->phone,
             'role' => $user->role->value,
             'role_label' => $user->role->label(),
             'language_pref' => $user->language_pref,

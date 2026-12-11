@@ -26,7 +26,7 @@ class DocsTelemetryService
                 'factories_active' => Factory::where('is_active', true)->count(),
                 'users_total' => User::count(),
                 'buyers_count' => User::where('role', 'global_buyer')->count(),
-                'operators_count' => User::where('role', 'factory_qa')->count(),
+                'operators_count' => User::whereIn('role', ['factory_qa', 'factory_worker', 'factory_admin'])->count(),
                 'admins_count' => User::where('role', 'admin')->count(),
                 'purchase_orders_count' => PurchaseOrder::count(),
                 'authorized_quota_sum' => PurchaseOrder::sum('authorized_quota') ?: 0,

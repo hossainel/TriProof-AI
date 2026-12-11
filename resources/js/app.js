@@ -27,6 +27,7 @@ ready(() => {
     initMap();
     initIntelligenceWidgets();
     initCopyButtons();
+    initNfcPayloadHelper();
     initFormSubmissions();
 });
 
@@ -757,6 +758,83 @@ function initCopyButtons() {
             // Clipboard permission denied; leave button unchanged.
         }
     });
+}
+
+/* ---------- NFC payload helper ---------- */
+function initNfcPayloadHelper() {
+    const button = byId('nfc-payload-button');
+    const input = byId('nfc-serial-input');
+    const output = byId('nfc-payload-result');
+    if (!button || !input || !output) return;
+
+    button.addEventListener('click', async () => {
+        const serial = input.value.trim();
+        if (!serial) {
+            output.classList.remove('hidden');
+            output.textContent = 'Enter an outer serial first.';
+            return;
+        }
+
+        button.disabled = true;
+        try {
+            const url = new URL(button.dataset.url, window.location.origin);
+            url.searchParams.set('outer_serial', serial);
+            const response = await fetch(url, {
+                headers: { Accept: 'application/json' },
+                credentials: 'same-origin',
+            });
+            const body = await response.json();
+            if (!response.ok || !body.success) {
+                throw new Error(body?.error?.message || 'NFC payload lookup failed.');
+            }
+            renderNfcPayload(output, body.data);
+        } catch (error) {
+            output.classList.remove('hidden');
+            output.textContent = error.message || 'NFC payload lookup failed.';
+        } finally {
+            button.disabled = false;
+        }
+    });
+}
+
+function renderNfcPayload(container, data) {
+    const nfc = data.nfc;
+    container.replaceChildren();
+    container.classList.remove('hidden');
+
+    const addRow = (label, value) => {
+        const row = document.createElement('div');
+        row.className = 'flex items-start justify-between gap-3 border-b border-slate-200/60 py-1.5 last:border-0';
+        const key = document.createElement('span');
+        key.className = 'font-medium text-slate-500';
+        key.textContent = label;
+        const val = document.createElement('span');
+        val.className = 'break-all text-right font-mono text-[10px] text-slate-800';
+        val.textContent = value;
+        row.append(key, val);
+        container.append(row);
+    };
+
+    addRow('Payload', nfc.payload);
+    addRow('Bytes', `${nfc.byte_length} (NDEF budget ${nfc.required_bytes})`);
+    addRow('Recommended tag', nfc.recommended_tag.toUpperCase());
+    addRow('NTAG213 / 215 / 216', ['ntag213', 'ntag215', 'ntag216'].map((tag) => `${tag.toUpperCase()}: ${nfc.tag_compatibility[tag] ? 'OK' : 'NO'}`).join(' · '));
+    addRow('Hex', nfc.payload_hex);
+
+    const copy = document.createElement('button');
+    copy.type = 'button';
+    copy.className = 'btn btn-primary btn-xs mt-2';
+    copy.textContent = 'Copy payload';
+    copy.addEventListener('click', async () => {
+        try {
+            await navigator.clipboard.writeText(nfc.payload);
+            copy.textContent = 'Copied';
+            setTimeout(() => { copy.textContent = 'Copy payload'; }, 1400);
+        } catch {
+            // Clipboard permission denied.
+        }
+    });
+    container.append(copy);
 }
 
 /* ---------- Locale switcher ---------- */

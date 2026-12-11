@@ -16,7 +16,7 @@ void main() {
             body: SingleChildScrollView(
               child: WebsiteSyncCard(
                 strings: s,
-                serverUrl: 'https://t.focusautomobiles.com',
+                serverUrl: 'https://triproofai.xyz',
                 lastSyncedAt: null,
                 trustedKeyCount: 1,
                 isSyncing: false,

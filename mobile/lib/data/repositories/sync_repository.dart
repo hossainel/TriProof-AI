@@ -77,6 +77,15 @@ class SyncRepository {
   StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
   bool _isSyncing = false;
   bool _isOnline = false;
+  String? _authToken;
+
+  /// Updates the Bearer token attached to cross-check uploads.
+  ///
+  /// Factory installs always require a token; customer installs may run
+  /// guest-first without one.
+  void setAuthToken(String? token) {
+    _authToken = (token == null || token.isEmpty) ? null : token;
+  }
 
   /// Whether the device currently has an active Wi-Fi, mobile, or ethernet
   /// transport.
@@ -172,6 +181,7 @@ class SyncRepository {
         final crossCheck = await client.postOnlineCrossCheck(
           deviceToken: deviceToken,
           records: pending,
+          authToken: _authToken,
         );
 
         await _keystoreService.updateHighWaterMarkIfNewer(

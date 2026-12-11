@@ -3,8 +3,10 @@
 namespace App\Services;
 
 use App\Enums\CloudVerdict;
+use App\Enums\ScanActorType;
 use App\Enums\ScanMode;
 use App\Enums\SerialStatus;
+use App\Enums\UserRole;
 use App\Exceptions\BusinessRuleException;
 use App\Models\DeviceAttestation;
 use App\Models\ScanLog;
@@ -27,7 +29,7 @@ class VerificationService
         private readonly AlertWebhookService $alerts,
     ) {}
 
-    public function crossCheck(array $logs, User $actor): array
+    public function crossCheck(array $logs, User|UserRole $actor): array
     {
         foreach ($logs as $index => $log) {
             if (! is_array($log)) {
@@ -158,8 +160,45 @@ class VerificationService
         return str_starts_with($innerSerial, 'TP1:') ? substr($innerSerial, 4) : $innerSerial;
     }
 
-    private function processOne(array $log, User $actor, ScanMode $mode, CarbonImmutable $scannedAt): array
+    private function processOne(array $log, User|UserRole $actor, ScanMode $mode, CarbonImmutable $scannedAt): array
     {
+        $actorRole = $actor instanceof User ? $actor->role : $actor;
+        $actorId = $actor instanceof User ? $actor->id : null;
+        $actorType = $this->resolveActorType($log, $actorRole);
+        $affectsOwnership = $actorType->affectsOwnership();
+        $stationContext = $this->normalizeStationContext($log['station_context'] ?? null);
+
+        $factoryRoles = [
+            UserRole::FactoryQa,
+            UserRole::FactoryWorker,
+            UserRole::FactoryAdmin,
+            UserRole::Admin,
+        ];
+
+        if ($actorType->isFactory() && ! in_array($actorRole, $factoryRoles, true)) {
+            throw new BusinessRuleException(
+                'factory_auth_required',
+                'Factory operational scans require an authenticated factory worker, factory admin or administrator token.',
+                403
+            );
+        }
+
+        if (! $actorType->isFactory() && in_array($actorRole, $factoryRoles, true)) {
+            throw new BusinessRuleException(
+                'actor_role_mismatch',
+                'Factory accounts cannot submit customer scans or claim customer ownership.',
+                403
+            );
+        }
+
+        if ($actorType === ScanActorType::CustomerRegistered && $actorId === null) {
+            throw new BusinessRuleException(
+                'customer_auth_required',
+                'Registered-customer scans require an authenticated customer account.',
+                403
+            );
+        }
+
         $syncUuid = trim((string) ($log['sync_uuid'] ?? ''));
         if ($syncUuid === '') {
             throw new BusinessRuleException('sync_uuid_required', 'Every scan log needs a sync_uuid idempotency key.');
@@ -197,7 +236,7 @@ class VerificationService
             }
         }
 
-        return DB::transaction(function () use ($syncUuid, $outer, $inner, $deviceToken, $actor, $mode, $scannedAt, $log, $attestation, $scanSeq) {
+        return DB::transaction(function () use ($syncUuid, $outer, $inner, $deviceToken, $actorRole, $actorId, $actorType, $affectsOwnership, $stationContext, $mode, $scannedAt, $log, $attestation, $scanSeq) {
             $duplicate = ScanLog::query()->where('sync_uuid', $syncUuid)->first();
             if ($duplicate) {
                 return $this->duplicateResult($duplicate);
@@ -221,15 +260,24 @@ class VerificationService
 
             if (! $authentic) {
                 $verdict = CloudVerdict::ForgedSignature;
-                $createdNotifications[] = $this->notifications->forgedAlert($deviceToken, $outer);
+                if ($affectsOwnership) {
+                    $createdNotifications[] = $this->notifications->forgedAlert($deviceToken, $outer);
+                }
             } elseif ($registry->status === SerialStatus::Recalled) {
                 $verdict = CloudVerdict::RecalledBatch;
-                $recallNotification = $this->notifications->recallForSerial($deviceToken, $registry);
-                if ($recallNotification) {
-                    $createdNotifications[] = $recallNotification;
+                if ($affectsOwnership) {
+                    $recallNotification = $this->notifications->recallForSerial($deviceToken, $registry);
+                    if ($recallNotification) {
+                        $createdNotifications[] = $recallNotification;
+                    }
                 }
             } elseif ($scannedAt->toDateString() > $registry->exp_date->toDateString()) {
                 $verdict = CloudVerdict::Expired;
+            } elseif (! $affectsOwnership) {
+                // Factory / line-side operational scan: verify fully, never touch ownership.
+                $verdict = $registry->status === SerialStatus::ClonedFlagged
+                    ? CloudVerdict::CloneDetected
+                    : CloudVerdict::VerifiedClean;
             } elseif ($registry->claimed_device_token === null || ! empty($log['transfer_ticket']) || ! empty($log['transfer'])) {
                 if (! empty($log['transfer_ticket'])) {
                     $this->transfers->redeem($registry, $log['transfer_ticket'], $deviceToken);
@@ -241,6 +289,9 @@ class VerificationService
                 $registry->claimed_gps = $lat !== null && $lng !== null
                     ? sprintf('%.7F,%.7F', $lat, $lng)
                     : null;
+                if ($actorType === ScanActorType::CustomerRegistered && $actorId !== null) {
+                    $registry->owner_user_id = $actorId;
+                }
 
                 if ($registry->status !== SerialStatus::ClonedFlagged) {
                     $registry->status = SerialStatus::ClaimedGenuine;
@@ -251,6 +302,12 @@ class VerificationService
                 $claimedNow = true;
             } elseif (hash_equals($registry->claimed_device_token, $deviceToken)) {
                 $verdict = CloudVerdict::OwnerRepeatOk;
+                if ($actorType === ScanActorType::CustomerRegistered
+                    && $actorId !== null
+                    && $registry->owner_user_id === null) {
+                    $registry->owner_user_id = $actorId;
+                    $registry->save();
+                }
             } elseif ($registry->status !== SerialStatus::ClonedFlagged
                 && $this->isWithinCheckoutGrace($registry, $scannedAt, $lat, $lng)) {
                 $verdict = CloudVerdict::StoreGraceOk;
@@ -275,7 +332,11 @@ class VerificationService
                 'outer_serial' => $outer,
                 'inner_serial' => $inner,
                 'device_token' => $deviceToken,
-                'user_role' => $actor->role,
+                'user_role' => $actorRole,
+                'scan_actor_type' => $actorType,
+                'scanner_user_id' => $actorId,
+                'affects_ownership' => $affectsOwnership,
+                'station_context' => $stationContext,
                 'scan_mode' => $mode,
                 'offline_verdict' => $offlineVerdict,
                 'cloud_cross_check_verdict' => $verdict,
@@ -309,6 +370,10 @@ class VerificationService
                 'signature_valid' => $signatureValid,
                 'registered' => $registered,
                 'claimed_now' => $claimedNow,
+                'affects_ownership' => $affectsOwnership,
+                'scan_actor_type' => $actorType->value,
+                'station_context' => $stationContext,
+                'scanner_user_id' => $actorId,
                 'status' => $registry?->status->value,
                 'unit' => $registry ? [
                     'factory_id' => $registry->factory_id,
@@ -333,6 +398,7 @@ class VerificationService
     {
         $registry = SerialRegistry::query()->where('outer_serial', $existing->outer_serial)->first();
         [$messageEn, $messageBn] = $this->verdictMessage($existing->cloud_cross_check_verdict, $registry, false);
+        $actorType = $existing->scan_actor_type ?? ScanActorType::CustomerGuest;
 
         return [
             'sync_uuid' => $existing->sync_uuid,
@@ -342,6 +408,10 @@ class VerificationService
             'signature_valid' => $existing->cloud_cross_check_verdict !== CloudVerdict::ForgedSignature,
             'registered' => $registry !== null,
             'claimed_now' => false,
+            'affects_ownership' => (bool) $existing->affects_ownership,
+            'scan_actor_type' => $actorType->value,
+            'station_context' => $existing->station_context,
+            'scanner_user_id' => $existing->scanner_user_id,
             'status' => $registry?->status->value,
             'unit' => $registry ? [
                 'factory_id' => $registry->factory_id,
@@ -359,6 +429,30 @@ class VerificationService
             'processed_at' => $existing->synced_at?->toIso8601String(),
             '_notifications' => [],
         ];
+    }
+
+    private function resolveActorType(array $log, UserRole $role): ScanActorType
+    {
+        $requested = ScanActorType::tryFrom(strtolower(trim((string) ($log['scan_actor_type'] ?? ''))));
+
+        if ($requested !== null) {
+            return $requested;
+        }
+
+        return ScanActorType::forUserRole($role);
+    }
+
+    private function normalizeStationContext(mixed $value): ?string
+    {
+        $station = strtolower(trim((string) $value));
+
+        return match ($station) {
+            'qc', 'qc_check', 'quality_check' => 'qc_check',
+            'label', 'labeling', 'labelling' => 'labeling',
+            'packing', 'carton', 'carton_packing' => 'carton_packing',
+            'dispatch', 'shipping' => 'dispatch',
+            default => $station === '' ? null : mb_substr($station, 0, 32),
+        };
     }
 
     private function scanTime(mixed $value, ScanMode $mode): CarbonImmutable
@@ -418,10 +512,10 @@ class VerificationService
             CloudVerdict::VerifiedClean => [
                 $claimedNow
                     ? 'Authentic. Ownership of this unit is now linked to this device.'
-                    : 'Authentic TriProof signature and registry match.',
+                    : 'Authentic TriProof signature and registry match. Ownership was not changed.',
                 $claimedNow
                     ? 'পণ্যটি আসল। এই ইউনিটের মালিকানা এখন এই ডিভাইসের সাথে যুক্ত হয়েছে।'
-                    : 'পণ্যটি আসল; TriProof সিগনেচার ও রেজিস্ট্রি সঠিক।',
+                    : 'পণ্যটি আসল; TriProof সিগনেচার ও রেজিস্ট্রি সঠিক। মালিকানা পরিবর্তন হয়নি।',
             ],
             CloudVerdict::OwnerRepeatOk => [
                 'Authentic. This device previously registered this unit; no action needed.',

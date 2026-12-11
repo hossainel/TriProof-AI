@@ -7,7 +7,10 @@ use App\Http\Controllers\Web\AiController as WebAiController;
 use App\Http\Controllers\Web\AuthController;
 use App\Http\Controllers\Web\DashboardController;
 use App\Http\Controllers\Web\DocsController;
+use App\Http\Controllers\Web\DownloadController;
+use App\Http\Controllers\Web\FactoryPairingController;
 use App\Http\Controllers\Web\LanguageController;
+use App\Http\Controllers\Web\NfcPayloadController;
 use App\Http\Controllers\Web\OrderController;
 use App\Http\Controllers\Web\PublicPageController;
 use App\Http\Controllers\Web\PublicPassportController;
@@ -21,6 +24,7 @@ Route::get('/.well-known/triproof-key.json', WellKnownController::class)->name('
 Route::get('/about', [PublicPageController::class, 'about'])->name('about');
 Route::get('/privacy', [PublicPageController::class, 'privacy'])->name('privacy');
 Route::get('/terms', [PublicPageController::class, 'terms'])->name('terms');
+Route::get('/downloads', [DownloadController::class, 'index'])->name('downloads');
 
 Route::post('/language', [LanguageController::class, 'update'])->name('language.update');
 Route::get('/language/{locale}', [LanguageController::class, 'change'])->name('locale.switch');
@@ -61,13 +65,16 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/verify', [VerifierController::class, 'index'])->name('verify.index');
     Route::post('/verify', [VerifierController::class, 'verify'])->name('verify.check');
+    Route::get('/nfc-payload', [NfcPayloadController::class, 'show'])->name('nfc.payload');
 
     Route::middleware('role:global_buyer,admin')->group(function () {
         Route::post('/orders', [OrderController::class, 'store'])->name('orders.store');
         Route::post('/orders/{po}/generate', [OrderController::class, 'generate'])->name('orders.generate');
     });
 
-    Route::middleware('role:factory_qa,admin')->group(function () {
+    Route::middleware('role:factory_qa,factory_worker,factory_admin,admin')->group(function () {
+        Route::post('/factory/pair-labels', [FactoryPairingController::class, 'store'])
+            ->name('factory.pair-labels');
         Route::post('/orders/{po}/pack', [OrderController::class, 'pack'])->name('orders.pack');
         Route::post('/rework', [OrderController::class, 'rework'])->name('rework.reconcile');
         Route::get('/rework/template', [OrderController::class, 'reworkTemplate'])->name('rework.template');

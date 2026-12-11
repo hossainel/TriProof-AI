@@ -28,6 +28,8 @@ class ScanRecord {
     required this.sessionId,
     required this.latencyMs,
     this.scanSeq = 0,
+    this.scanActorType = 'customer_guest',
+    this.stationContext,
   });
 
   /// Auto-increment SQLite primary key.
@@ -96,6 +98,13 @@ class ScanRecord {
   /// Monotonic per-device sequence number assigned by the secure keystore.
   final int scanSeq;
 
+  /// Backend ownership actor (`factory_worker`, `customer_guest`, ...).
+  final String scanActorType;
+
+  /// Factory station context (`qc_check`, `labeling`, `carton_packing`,
+  /// `dispatch`) or null for customer scans.
+  final String? stationContext;
+
   /// Converts this record into a SQLite row map.
   Map<String, Object?> toMap() {
     return {
@@ -121,6 +130,8 @@ class ScanRecord {
       'session_id': sessionId,
       'latency_ms': latencyMs,
       'scan_seq': scanSeq,
+      'scan_actor_type': scanActorType,
+      'station_context': stationContext,
     };
   }
 
@@ -149,6 +160,9 @@ class ScanRecord {
       sessionId: (map['session_id'] as String?) ?? '',
       latencyMs: (map['latency_ms'] as int?) ?? 0,
       scanSeq: (map['scan_seq'] as int?) ?? 0,
+      scanActorType:
+          (map['scan_actor_type'] as String?) ?? 'customer_guest',
+      stationContext: map['station_context'] as String?,
     );
   }
 
@@ -171,6 +185,8 @@ class ScanRecord {
       'gps_lng': gpsLng,
       'scanned_at': scannedAt.toUtc().toIso8601String(),
       'scan_seq': scanSeq,
+      'scan_actor_type': scanActorType,
+      if (stationContext != null) 'station_context': stationContext,
     };
   }
 
@@ -204,6 +220,8 @@ class ScanRecord {
       sessionId: sessionId,
       latencyMs: latencyMs,
       scanSeq: scanSeq ?? this.scanSeq,
+      scanActorType: scanActorType,
+      stationContext: stationContext,
     );
   }
 }

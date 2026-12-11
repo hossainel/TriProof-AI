@@ -14,7 +14,7 @@ return new class extends Migration
             $table->string('outer_serial', 128)->index();
             $table->string('inner_serial', 255);
             $table->string('device_token', 128)->index();
-            $table->enum('user_role', ['global_buyer', 'factory_qa', 'admin']);
+            $table->enum('user_role', ['global_buyer', 'factory_qa', 'factory_worker', 'factory_admin', 'admin', 'customer']);
             $table->enum('scan_mode', ['offline_synced', 'online_live'])->default('offline_synced');
             $table->string('offline_verdict', 32)->nullable();
             $table->enum('cloud_cross_check_verdict', [

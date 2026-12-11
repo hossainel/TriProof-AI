@@ -8,6 +8,7 @@ use App\Models\PurchaseOrder;
 use App\Models\ScanLog;
 use App\Models\SerialRegistry;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Throwable;
@@ -118,11 +119,106 @@ class ProvenanceGraphService
             $edges[] = ['from' => $cartonId, 'to' => $unit->serial->outer_serial, 'type' => 'contains'];
         }
 
+        // Factory -> PO -> Batch -> Carton + rework + clone scan neighborhood.
+        $serialIds = array_values(array_filter(
+            array_keys($nodes),
+            fn ($id): bool => ! str_starts_with((string) $id, 'carton:')
+                && ! str_starts_with((string) $id, 'clone:')
+        ));
+
+        /** @var Collection<int, SerialRegistry> $registryRows */
+        $registryRows = $serialIds === []
+            ? SerialRegistry::query()->whereRaw('1 = 0')->get()
+            : SerialRegistry::query()->whereIn('outer_serial', $serialIds)->get();
+
+        $batchNode = 'batch:'.$batchId;
+        if (! isset($nodes[$batchNode])) {
+            $nodes[$batchNode] = [
+                'id' => $batchNode,
+                'type' => 'batch',
+                'batch_id' => $batchId,
+                'status' => 'observed',
+            ];
+        }
+
+        foreach ($serialIds as $serialId) {
+            $edges[] = ['from' => $batchNode, 'to' => (string) $serialId, 'type' => 'in_batch'];
+        }
+        foreach (array_keys($nodes) as $nodeId) {
+            if (str_starts_with((string) $nodeId, 'carton:')) {
+                $edges[] = ['from' => $batchNode, 'to' => (string) $nodeId, 'type' => 'shipped_in_carton'];
+            }
+        }
+
+        $poIds = $registryRows
+            ->pluck('po_id')
+            ->filter()
+            ->map(fn ($id): int => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
+
+        /** @var Collection<int, PurchaseOrder> $orders */
+        $orders = $poIds === []
+            ? PurchaseOrder::query()->whereRaw('1 = 0')->get()
+            : PurchaseOrder::query()->whereIn('id', $poIds)->get();
+
+        foreach ($orders as $order) {
+            $poNode = 'po:'.$order->id;
+            $factoryId = $order->factory_id;
+            $nodes[$poNode] = [
+                'id' => $poNode,
+                'type' => 'purchase_order',
+                'po_number' => $order->po_number,
+                'factory_id' => $factoryId,
+                'status' => 'recorded',
+            ];
+            $edges[] = ['from' => $poNode, 'to' => $batchNode, 'type' => 'purchase_order_batch'];
+
+            if ($factoryId !== null && $factoryId !== '') {
+                $factoryNode = 'factory:'.$factoryId;
+                $nodes[$factoryNode] = [
+                    'id' => $factoryNode,
+                    'type' => 'factory',
+                    'factory_id' => $factoryId,
+                    'status' => 'active',
+                ];
+                $edges[] = ['from' => $factoryNode, 'to' => $poNode, 'type' => 'factory_purchase_order'];
+            }
+        }
+
+        // Registered clone detection scan nodes for any serial in this neighborhood.
+        $cloneScans = $serialIds === []
+            ? collect()
+            : ScanLog::query()
+                ->whereIn('outer_serial', $serialIds)
+                ->where('cloud_cross_check_verdict', 'clone_detected')
+                ->limit(200)
+                ->get(['id', 'outer_serial', 'device_token', 'scan_actor_type', 'synced_at']);
+
+        foreach ($cloneScans as $scan) {
+            $cloneNode = 'clone:scan:'.$scan->id;
+            $nodes[$cloneNode] = [
+                'id' => $cloneNode,
+                'type' => 'clone_scan',
+                'serial' => $scan->outer_serial,
+                'device' => $scan->device_token,
+                'scan_actor_type' => $scan->scan_actor_type?->value,
+                'observed_at' => $scan->synced_at?->toIso8601String(),
+                'signal' => 'clone_detected',
+            ];
+            $edges[] = ['from' => (string) $scan->outer_serial, 'to' => $cloneNode, 'type' => 'clone_detected'];
+        }
+
         return [
             'query' => $batchIdOrSerial,
             'batch_id' => $batchId,
             'hops' => $hops,
             'driver' => $this->graphDriver(),
+            'nodes' => array_values($nodes),
+            'edges' => $edges,
+            'node_count' => count($nodes),
+            'edge_count' => count($edges),
             'nodes' => array_values($nodes),
             'edges' => $edges,
             'node_count' => count($nodes),

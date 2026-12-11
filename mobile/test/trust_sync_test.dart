@@ -101,16 +101,16 @@ void main() {
       'normalizes URLs and persists synced keys plus blacklist updates',
       () async {
         final normalized = TrustSyncService.normalizeBaseUrl(
-          't.focusautomobiles.com/api/v1/',
+          'triproofai.xyz/api/v1/',
         );
-        expect(normalized, 'https://t.focusautomobiles.com');
-        expect(await service.getServerBaseUrl(), 'https://t.focusautomobiles.com');
+        expect(normalized, 'https://triproofai.xyz');
+        expect(await service.getServerBaseUrl(), 'https://triproofai.xyz');
 
         final result = await service.syncFromWebsite(
-          overrideBaseUrl: 't.focusautomobiles.com',
+          overrideBaseUrl: 'triproofai.xyz',
         );
 
-        expect(result.baseUrl, 'https://t.focusautomobiles.com');
+        expect(result.baseUrl, 'https://triproofai.xyz');
         expect(result.keys.single.version, 'K07');
         expect((await dbHelper.readSyncedKeyRing()).single.version, 'K07');
         expect(
@@ -121,7 +121,7 @@ void main() {
         expect(await dbHelper.getLastTrustSyncAt(), isNotNull);
         expect(
           await service.getServerBaseUrl(),
-          'https://t.focusautomobiles.com',
+          'https://triproofai.xyz',
         );
       },
     );

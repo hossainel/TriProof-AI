@@ -57,7 +57,7 @@ class McpServerTest extends TestCase
             ->assertJsonPath('result.tools.0.name', 'verify_serial');
     }
 
-    public function test_mcp_initialize_and_tools_list_expose_five_read_only_tools(): void
+    public function test_mcp_initialize_and_tools_list_expose_read_only_tools(): void
     {
         $this->withToken($this->token());
 
@@ -76,13 +76,25 @@ class McpServerTest extends TestCase
             'method' => 'tools/list',
         ])->assertOk();
 
-        $this->assertSame([
+        $names = array_column($response->json('result.tools'), 'name');
+        $original = [
             'verify_serial',
             'get_batch_anomalies',
             'trace_rework_lineage',
             'check_recall_status',
             'get_merkle_proof',
-        ], array_column($response->json('result.tools'), 'name'));
+        ];
+
+        // Original v1 tools remain available; v2.2 appends read-only tools.
+        $this->assertSame($original, array_slice($names, 0, count($original)));
+        foreach ([
+            'product_passport', 'batch_quota', 'serial_gap_analysis',
+            'recall_blast_radius', 'clone_cluster_subgraph',
+            'retrieve_contextual_rag', 'retrieve_sop_gs1_compliance',
+            'factory_qc_scans', 'label_pairing_audit', 'iot_station_status',
+        ] as $tool) {
+            $this->assertContains($tool, $names);
+        }
     }
 
     public function test_verify_serial_tool_runs_deterministic_state_machine(): void

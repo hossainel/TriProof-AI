@@ -1,0 +1,4 @@
+pyserial>=3.5
+requests>=2.31
+PyNaCl>=1.5
+pytest>=8.0

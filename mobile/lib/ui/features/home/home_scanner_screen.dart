@@ -7,6 +7,7 @@ import 'package:triproof_ai_scanner/domain/enums/scan_mode.dart';
 import 'package:triproof_ai_scanner/ui/core/widgets/transfer_ownership_sheet.dart';
 import 'package:triproof_ai_scanner/ui/core/widgets/website_sync_card.dart';
 import 'package:triproof_ai_scanner/ui/core/widgets/verification_result_card.dart';
+import 'package:triproof_ai_scanner/ui/features/factory/pair_labels_screen.dart';
 import 'package:triproof_ai_scanner/ui/features/scanner/guided_scanner_screen.dart';
 import 'package:triproof_ai_scanner/ui/view_models/app_view_model.dart';
 
@@ -63,49 +64,54 @@ class HomeScannerScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 12),
 
-                      // Mode Switcher (Consumer Unboxing vs Factory Packing QA)
-                      Text(
-                        s.modeSectionTitle,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w800,
-                          color: AppTheme.brandNavy,
+                      if (viewModel.appMode.isFactory) ...[
+                        _ownershipIsolationBadge(isBn),
+                        const SizedBox(height: 12),
+                        _factoryStationCard(isBn),
+                      ] else ...[
+                        // Mode Switcher (Consumer Unboxing vs Factory Packing QA)
+                        Text(
+                          s.modeSectionTitle,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                            color: AppTheme.brandNavy,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _modeCard(
-                              key: const Key('mode_consumer'),
-                              title: s.consumerModeTitle,
-                              subtitle: s.consumerModeDesc,
-                              icon: Icons.shopping_bag_outlined,
-                              selected: !isFactoryQa,
-                              onTap: () => viewModel.setScanMode(
-                                ScanMode.consumerUnboxing,
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _modeCard(
+                                key: const Key('mode_consumer'),
+                                title: s.consumerModeTitle,
+                                subtitle: s.consumerModeDesc,
+                                icon: Icons.shopping_bag_outlined,
+                                selected: !isFactoryQa,
+                                onTap: () => viewModel.setScanMode(
+                                  ScanMode.consumerUnboxing,
+                                ),
                               ),
                             ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: _modeCard(
-                              key: const Key('mode_factory_qa'),
-                              title: s.factoryModeTitle,
-                              subtitle: s.factoryModeDesc,
-                              icon: Icons.factory_outlined,
-                              selected: isFactoryQa,
-                              onTap: () => viewModel.setScanMode(
-                                ScanMode.factoryPackingQa,
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: _modeCard(
+                                key: const Key('mode_factory_qa'),
+                                title: s.factoryModeTitle,
+                                subtitle: s.factoryModeDesc,
+                                icon: Icons.factory_outlined,
+                                selected: isFactoryQa,
+                                onTap: () => viewModel.setScanMode(
+                                  ScanMode.factoryPackingQa,
+                                ),
                               ),
                             ),
-                          ),
+                          ],
+                        ),
+                        if (isFactoryQa) ...[
+                          const SizedBox(height: 10),
+                          _palletSessionCard(isBn),
                         ],
-                      ),
-
-                      if (isFactoryQa) ...[
-                        const SizedBox(height: 10),
-                        _palletSessionCard(isBn),
                       ],
 
                       const SizedBox(height: 14),
@@ -193,6 +199,20 @@ class HomeScannerScreen extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 8),
+                      if (viewModel.appMode.isFactory)
+                        OutlinedButton.icon(
+                          key: const Key('pair_labels_button'),
+                          onPressed: () => _openPairing(context),
+                          icon: const Icon(Icons.link_rounded, size: 19),
+                          label: Text(
+                            isBn
+                                ? 'আউটার + ইনার মিলান (Scope 1)'
+                                : 'Combine / Pair Outer + Inner (Scope 1)',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      if (viewModel.appMode.isFactory) const SizedBox(height: 8),
                       OutlinedButton.icon(
                         key: const Key('demo_simulator_button'),
                         onPressed: () => _openDemoSimulatorSheet(context),
@@ -262,6 +282,100 @@ class HomeScannerScreen extends StatelessWidget {
             color: AppTheme.genuineGreen,
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _ownershipIsolationBadge(bool isBn) {
+    return Container(
+      key: const Key('ownership_isolation_badge'),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: AppTheme.repeatOwnerSurface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: AppTheme.repeatOwnerBlue.withValues(alpha: 0.35),
+        ),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(
+            Icons.shield_outlined,
+            size: 19,
+            color: AppTheme.repeatOwnerBlue,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              isBn
+                  ? 'অপারেশনাল স্ক্যান — গ্রাহকের মালিকানা দাবি করে না'
+                  : 'Operational Scan — Does Not Claim Customer Ownership',
+              style: const TextStyle(
+                fontSize: 12,
+                height: 1.3,
+                fontWeight: FontWeight.w800,
+                color: AppTheme.brandNavy,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _factoryStationCard(bool isBn) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            isBn ? 'স্টেশন প্রসঙ্গ' : 'Station context',
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w800,
+              color: AppTheme.brandNavy,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            isBn
+                ? 'স্ক্যানের সাথে অপারেশনাল স্টেশন রেকর্ড হবে; মালিকানা বদলাবে না।'
+                : 'Recorded with each operational scan; never changes ownership.',
+            style: TextStyle(fontSize: 11, color: Colors.grey.shade700),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final station in viewModel.factoryStations)
+                ChoiceChip(
+                  key: Key('station_${station.apiValue}'),
+                  selected: viewModel.factoryStation == station,
+                  onSelected: (_) => viewModel.setFactoryStation(station),
+                  label: Text(
+                    isBn ? station.labelBn : station.labelEn,
+                    style: const TextStyle(fontSize: 11.5),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _openPairing(BuildContext context) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => PairLabelsScreen(viewModel: viewModel),
       ),
     );
   }

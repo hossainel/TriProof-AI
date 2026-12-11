@@ -33,6 +33,8 @@ class VerifyCrosscheckRequest extends FormRequest
                 $nested.'.exp_date' => ['nullable', 'string', 'max:32'],
                 $nested.'.offline_status' => ['nullable', 'string', 'max:64'],
                 $nested.'.scan_mode' => ['nullable', 'string', 'max:32'],
+                $nested.'.scan_actor_type' => ['nullable', 'string', 'in:factory_worker,iot_station,customer_guest,customer_registered'],
+                $nested.'.station_context' => ['nullable', 'string', 'max:32'],
                 $nested.'.offline_verdict' => ['nullable', 'string', 'max:64'],
                 $nested.'.transfer_ticket' => ['nullable', 'string', 'max:512'],
                 $nested.'.transfer' => ['nullable'],
@@ -51,6 +53,8 @@ class VerifyCrosscheckRequest extends FormRequest
             'inner_serial' => ['nullable', 'string', 'max:255'],
             'device_token' => ['required_without:records', 'nullable', 'string', 'max:128'],
             'scan_mode' => ['nullable', 'string', 'max:32'],
+            'scan_actor_type' => ['nullable', 'string', 'in:factory_worker,iot_station,customer_guest,customer_registered'],
+            'station_context' => ['nullable', 'string', 'max:32'],
             'offline_verdict' => ['nullable', 'string', 'max:64'],
             'transfer_ticket' => ['nullable', 'string', 'max:512'],
             'transfer' => ['nullable'],
@@ -74,7 +78,8 @@ class VerifyCrosscheckRequest extends FormRequest
             $logs = [$this->only([
                 'sync_uuid', 'outer_serial', 'inner_serial', 'device_token', 'unit_hash',
                 'factory_id', 'machine_id', 'batch_id', 'prod_date', 'exp_date', 'offline_status',
-                'scan_mode', 'offline_verdict', 'transfer_ticket', 'transfer', 'scan_seq',
+                'scan_mode', 'scan_actor_type', 'station_context', 'offline_verdict',
+                'transfer_ticket', 'transfer', 'scan_seq',
                 'device_signature', 'contact_hash', 'gps_lat', 'gps_lng', 'scanned_at',
             ])];
         }

@@ -20,7 +20,7 @@ class _NoOpTrustSyncService extends TrustSyncService {
 
   @override
   Future<TrustSnapshot> loadSnapshot() async => const TrustSnapshot(
-    baseUrl: 'https://t.focusautomobiles.com',
+    baseUrl: 'https://triproofai.xyz',
     keys: [],
     lastSyncedAt: null,
   );
@@ -28,7 +28,7 @@ class _NoOpTrustSyncService extends TrustSyncService {
   @override
   Future<TrustSyncResult> syncFromWebsite({String? overrideBaseUrl}) async =>
       const TrustSyncResult(
-        baseUrl: 'https://t.focusautomobiles.com',
+        baseUrl: 'https://triproofai.xyz',
         keys: [],
         lastSyncedAt: null,
         blacklistEntries: 0,

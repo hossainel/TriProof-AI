@@ -49,6 +49,8 @@ class VerificationController extends Controller
                 'message_en' => $result['message_en'] ?? '',
                 'message_bn' => $result['message_bn'] ?? '',
                 'outer_serial' => $result['outer_serial'] ?? null,
+                'affects_ownership' => (bool) ($result['affects_ownership'] ?? true),
+                'scan_actor_type' => $result['scan_actor_type'] ?? null,
             ];
         }, $data['results']);
 

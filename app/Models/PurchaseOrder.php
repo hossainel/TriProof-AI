@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-use App\Enums\UserRole;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -69,10 +68,18 @@ class PurchaseOrder extends Model
 
     public function scopeVisibleTo($query, User $user)
     {
-        return match ($user->role) {
-            UserRole::Admin => $query,
-            UserRole::GlobalBuyer => $query->where('buyer_id', $user->id),
-            UserRole::FactoryQa => $query->where('factory_id', $user->factory_id ?? '__none__'),
-        };
+        if ($user->isAdmin()) {
+            return $query;
+        }
+
+        if ($user->isBuyer()) {
+            return $query->where('buyer_id', $user->id);
+        }
+
+        if ($user->isFactory()) {
+            return $query->where('factory_id', $user->factory_id ?? '__none__');
+        }
+
+        return $query->where('buyer_id', -1);
     }
 }

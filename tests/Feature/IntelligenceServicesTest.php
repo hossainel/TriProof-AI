@@ -74,6 +74,33 @@ class IntelligenceServicesTest extends TestCase
         $this->assertGreaterThan(0, $results[0]['score']);
     }
 
+    public function test_graph_rag_merges_multi_hop_provenance_with_hybrid_chunks_offline(): void
+    {
+        [$order, $buyer] = $this->makeOrder(6);
+        $units = $this->generateSerials($order, $buyer, 2, 'M01', 'B01')['units'];
+
+        $parentSerial = (string) $units[0]['outer_serial'];
+        $childSerial = (string) $units[1]['outer_serial'];
+
+        $child = SerialRegistry::query()->where('outer_serial', $childSerial)->firstOrFail();
+        $child->rework_parent_serial = $parentSerial;
+        $child->save();
+
+        $results = app(ContextualRagService::class)->retrieve($parentSerial, 5);
+
+        $graph = collect($results)->first(
+            fn (array $chunk): bool => ($chunk['metadata']['type'] ?? '') === 'graph_rag'
+        );
+
+        $this->assertNotNull($graph, 'Graph RAG neighborhood must augment Contextual RAG results.');
+        $this->assertSame('sql_recursive_cte', $graph['metadata']['driver']);
+        $this->assertStringContainsString('[Context:', $graph['text']);
+        $this->assertStringContainsString('multi-hop', $graph['text']);
+        $this->assertStringContainsString('rework_child', $graph['text']);
+        $this->assertStringContainsString($parentSerial, $graph['text']);
+        $this->assertStringContainsString($childSerial, $graph['text']);
+    }
+
     public function test_explanation_service_falls_back_to_deterministic_bilingual_templates(): void
     {
         $result = app(AiExplanationService::class)->explain([

@@ -3,6 +3,8 @@
 namespace App\Services\Ai;
 
 use App\Models\AiAnomalyReport;
+use App\Models\SerialRegistry;
+use App\Services\ProvenanceGraphService;
 use Illuminate\Support\Facades\Http;
 use Throwable;
 
@@ -17,6 +19,7 @@ class ContextualRagService
 
     public function __construct(
         private readonly AiExplanationService $explanations,
+        private readonly ProvenanceGraphService $provenanceGraph,
     ) {}
 
     /**
@@ -144,7 +147,17 @@ class ContextualRagService
         usort($scored, fn (array $left, array $right): int => ($right['score'] <=> $left['score'])
             ?: strcmp((string) $left['citation'], (string) $right['citation']));
 
-        return array_slice($scored, 0, max(1, min(20, $limit)));
+        $limit = max(1, min(20, $limit));
+        $graphChunks = $this->graphChunks($query);
+
+        if ($graphChunks === []) {
+            return array_slice($scored, 0, $limit);
+        }
+
+        // Hybrid retrieval: contextual documents + multi-hop provenance.
+        $keep = array_slice($scored, 0, max(0, $limit - count($graphChunks)));
+
+        return array_slice(array_merge($keep, $graphChunks), 0, $limit);
     }
 
     /**
@@ -176,6 +189,116 @@ class ContextualRagService
             'chunks' => $chunks,
             'grounded' => true,
         ];
+    }
+
+    /**
+     * Multi-hop Graph RAG neighborhood for any Factory/PO/Batch/Carton/Serial
+     * or Clone scan node mentioned in the query.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function graphChunks(string $query): array
+    {
+        $seed = $this->graphSeed(trim($query));
+        if ($seed === null) {
+            return [];
+        }
+
+        try {
+            $graph = $this->provenanceGraph->recallBlastRadius($seed, 3);
+        } catch (Throwable) {
+            // Neo4j unavailable must not disable ordinary Contextual RAG;
+            // ProvenanceGraphService already falls back to SQL CTE internally.
+            return [];
+        }
+
+        if (($graph['nodes'] ?? []) === []) {
+            return [];
+        }
+
+        $nodes = array_slice(is_array($graph['nodes']) ? $graph['nodes'] : [], 0, 40);
+        $edges = array_slice(is_array($graph['edges']) ? $graph['edges'] : [], 0, 80);
+
+        $nodeLines = array_map(function (array $node): string {
+            return implode(' ', array_filter([
+                'node='.(string) ($node['id'] ?? ''),
+                'type='.(string) ($node['type'] ?? 'node'),
+                'batch='.(string) ($node['batch_id'] ?? ''),
+                'status='.(string) ($node['status'] ?? ''),
+            ]));
+        }, $nodes);
+
+        $edgeLines = array_map(function (array $edge): string {
+            return '- '.(string) ($edge['from'] ?? '')
+                .' -['.(string) ($edge['type'] ?? 'related').']-> '
+                .(string) ($edge['to'] ?? '');
+        }, $edges);
+
+        $text = "[Context: TriProof multi-hop provenance · Factory/PO/Batch/Carton/Rework/Clone]\n"
+            ."Seed: {$seed} · driver: ".(string) ($graph['driver'] ?? 'unknown')."\n\n"
+            ."Nodes:\n".implode("\n", array_map(fn (string $line): string => '- '.$line, $nodeLines))
+            .($edgeLines === [] ? '' : "\n\nEdges:\n".implode("\n", $edgeLines));
+
+        return [[
+            'id' => md5('graph:'.$seed.'|'.mb_substr($text, 0, 120, 'UTF-8')),
+            'source' => 'provenance_graph',
+            'section' => 'multi_hop_neighborhood',
+            'context_header' => 'TriProof Factory/PO/Batch/Carton rework + clone provenance',
+            'text' => $text,
+            'citation' => 'graph:'.$seed,
+            'metadata' => [
+                'type' => 'graph_rag',
+                'driver' => (string) ($graph['driver'] ?? 'unknown'),
+                'node_count' => (int) ($graph['node_count'] ?? count($nodes)),
+                'edge_count' => (int) ($graph['edge_count'] ?? count($edges)),
+                'hops' => 3,
+                'seed' => $seed,
+            ],
+            'score' => 1.0,
+        ]];
+    }
+
+    private function graphSeed(string $query): ?string
+    {
+        if ($query === '') {
+            return null;
+        }
+
+        /** @var SerialRegistry|null $direct */
+        $direct = SerialRegistry::query()
+            ->where('outer_serial', $query)
+            ->orWhere('batch_id', $query)
+            ->first(['outer_serial', 'batch_id']);
+
+        if ($direct !== null) {
+            return $direct->outer_serial !== '' ? $direct->outer_serial : $direct->batch_id;
+        }
+
+        // Natural-language recall/triage queries contain serial or batch ids.
+        $parts = preg_split('/[^A-Za-z0-9._:-]+/', $query, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $tokens = array_merge(
+            $this->tokens($query),
+            array_map('strtoupper', $parts),
+            array_map('strtolower', $parts),
+        );
+
+        foreach (array_values(array_unique($tokens)) as $token) {
+            if (mb_strlen($token, 'UTF-8') < 3) {
+                continue;
+            }
+
+            /** @var SerialRegistry|null $match */
+            $match = SerialRegistry::query()
+                ->where('outer_serial', 'like', '%'.$token.'%')
+                ->orWhere('batch_id', 'like', '%'.$token.'%')
+                ->first(['outer_serial', 'batch_id']);
+
+            if ($match !== null) {
+                return $match->outer_serial !== '' ? $match->outer_serial : $match->batch_id;
+            }
+        }
+
+        return null;
     }
 
     /**

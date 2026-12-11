@@ -23,6 +23,21 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        manifestPlaceholders["appLabel"] = "TriProof Customer"
+    }
+
+    flavorDimensions += "product"
+    productFlavors {
+        create("customer") {
+            dimension = "product"
+            applicationId = "com.triproof.customer"
+            manifestPlaceholders["appLabel"] = "TriProof Customer"
+        }
+        create("factory") {
+            dimension = "product"
+            applicationId = "com.triproof.factory"
+            manifestPlaceholders["appLabel"] = "TriProof Factory"
+        }
     }
 
     buildTypes {

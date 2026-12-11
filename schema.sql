@@ -213,7 +213,11 @@ CREATE TABLE `scan_logs` (
   `outer_serial` varchar(128) NOT NULL,
   `inner_serial` varchar(255) NOT NULL,
   `device_token` varchar(128) NOT NULL,
-  `user_role` enum('global_buyer','factory_qa','admin') NOT NULL,
+  `user_role` enum('global_buyer','factory_qa','factory_worker','factory_admin','admin','customer') NOT NULL,
+  `scan_actor_type` varchar(32) NOT NULL DEFAULT 'customer_guest',
+  `scanner_user_id` bigint(20) unsigned DEFAULT NULL,
+  `affects_ownership` tinyint(1) NOT NULL DEFAULT '1',
+  `station_context` varchar(32) DEFAULT NULL,
   `scan_mode` enum('offline_synced','online_live') NOT NULL DEFAULT 'offline_synced',
   `offline_verdict` varchar(32) DEFAULT NULL,
   `cloud_cross_check_verdict` enum('verified_clean','owner_repeat_ok','store_grace_ok','clone_detected','recalled_batch','expired','forged_signature') NOT NULL,
@@ -230,7 +234,11 @@ CREATE TABLE `scan_logs` (
   KEY `scan_logs_outer_serial_index` (`outer_serial`),
   KEY `scan_logs_device_token_index` (`device_token`),
   KEY `scan_logs_cloud_cross_check_verdict_index` (`cloud_cross_check_verdict`),
-  KEY `scan_logs_scanned_at_index` (`scanned_at`)
+  KEY `scan_logs_scan_actor_type_index` (`scan_actor_type`),
+  KEY `scan_logs_affects_ownership_index` (`affects_ownership`),
+  KEY `scan_logs_scanner_user_id_index` (`scanner_user_id`),
+  KEY `scan_logs_scanned_at_index` (`scanned_at`),
+  CONSTRAINT `scan_logs_scanner_user_id_foreign` FOREIGN KEY (`scanner_user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 DROP TABLE IF EXISTS `serial_registry`;
 CREATE TABLE `serial_registry` (
@@ -249,6 +257,10 @@ CREATE TABLE `serial_registry` (
   `claimed_device_token` varchar(128) DEFAULT NULL,
   `claimed_at` datetime DEFAULT NULL,
   `claimed_gps` varchar(64) DEFAULT NULL,
+  `owner_user_id` bigint(20) unsigned DEFAULT NULL,
+  `paired_at` datetime DEFAULT NULL,
+  `paired_by` bigint(20) unsigned DEFAULT NULL,
+  `station_id` varchar(32) DEFAULT NULL,
   `rework_parent_serial` varchar(128) DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
@@ -261,8 +273,13 @@ CREATE TABLE `serial_registry` (
   KEY `serial_registry_exp_date_index` (`exp_date`),
   KEY `serial_registry_status_index` (`status`),
   KEY `serial_registry_claimed_device_token_index` (`claimed_device_token`),
+  KEY `serial_registry_owner_user_id_index` (`owner_user_id`),
+  KEY `serial_registry_paired_at_index` (`paired_at`),
+  KEY `serial_registry_station_id_index` (`station_id`),
   KEY `serial_registry_rework_parent_serial_index` (`rework_parent_serial`),
-  CONSTRAINT `serial_registry_po_id_foreign` FOREIGN KEY (`po_id`) REFERENCES `purchase_orders` (`id`)
+  CONSTRAINT `serial_registry_po_id_foreign` FOREIGN KEY (`po_id`) REFERENCES `purchase_orders` (`id`),
+  CONSTRAINT `serial_registry_owner_user_id_foreign` FOREIGN KEY (`owner_user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `serial_registry_paired_by_foreign` FOREIGN KEY (`paired_by`) REFERENCES `users` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 DROP TABLE IF EXISTS `sessions`;
 CREATE TABLE `sessions` (
@@ -299,8 +316,9 @@ CREATE TABLE `users` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
   `name` varchar(255) NOT NULL,
   `email` varchar(255) NOT NULL,
+  `phone` varchar(32) DEFAULT NULL,
   `password_hash` varchar(255) NOT NULL,
-  `role` enum('global_buyer','factory_qa','admin') NOT NULL DEFAULT 'global_buyer',
+  `role` enum('global_buyer','factory_qa','factory_worker','factory_admin','admin','customer') NOT NULL DEFAULT 'global_buyer',
   `language_pref` enum('en','bn') NOT NULL DEFAULT 'en',
   `factory_id` varchar(32) DEFAULT NULL,
   `remember_token` varchar(100) DEFAULT NULL,
@@ -308,6 +326,7 @@ CREATE TABLE `users` (
   `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `users_email_unique` (`email`),
+  UNIQUE KEY `users_phone_unique` (`phone`),
   KEY `users_role_index` (`role`),
   KEY `users_factory_id_index` (`factory_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

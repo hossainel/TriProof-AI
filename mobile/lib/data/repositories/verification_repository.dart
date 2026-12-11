@@ -60,8 +60,17 @@ class VerificationRepository {
     String sessionId = '',
     bool triggerFeedback = true,
     List<int>? overridePublicKeyBytes,
+    String scanActorType = '',
+    String? stationContext,
   }) async {
     final totalStopwatch = Stopwatch()..start();
+    final resolvedActorType = scanActorType.trim().isEmpty
+        ? (mode == ScanMode.factoryPackingQa
+              ? 'factory_worker'
+              : 'customer_guest')
+        : scanActorType.trim();
+    final resolvedStation =
+        mode == ScanMode.factoryPackingQa ? stationContext : null;
     final nowUtc = _clock().toUtc();
     final deviceToken = await _keystoreService.getOrCreateDeviceToken();
     final coords = _locationTimeService.getCachedCoordinates();
@@ -93,6 +102,8 @@ class VerificationRepository {
         coords: coords,
         elapsedMicroseconds: totalStopwatch.elapsedMicroseconds,
         triggerFeedback: triggerFeedback,
+        scanActorType: resolvedActorType,
+        stationContext: resolvedStation,
       );
     }
 
@@ -140,6 +151,8 @@ class VerificationRepository {
         messageBn:
             'যাচাইকরণ বাতিল: ফোনের সময় সর্বশেষ যাচাইকৃত সময়ের ($hwmStr) চেয়ে পেছনে রয়েছে। সঠিক সময় সেট করে আবার চেষ্টা করুন।',
         triggerFeedback: triggerFeedback,
+        scanActorType: resolvedActorType,
+        stationContext: resolvedStation,
       );
     }
 
@@ -167,6 +180,8 @@ class VerificationRepository {
         messageBn:
             'সতর্কতা: বক্স এবং ভেতরের ট্যাগের সিরিয়াল মিলছে না — পণ্যটি নকল হতে পারে। বাইরের সিরিয়াল ফরম্যাটটি সঠিক নয়।',
         triggerFeedback: triggerFeedback,
+        scanActorType: resolvedActorType,
+        stationContext: resolvedStation,
       );
     }
 
@@ -209,6 +224,8 @@ class VerificationRepository {
             ? 'সতর্কতা: লেবেলের ডিপিপি ডাইজেস্ট (${parsed.dppDigest}) স্বাক্ষরিত লেবেলের সাথে মিলছে না — পণ্যটি গ্রহণ করবেন না।'
             : 'সতর্কতা: বক্স এবং ভেতরের ট্যাগের সিরিয়াল মিলছে না — পণ্যটি নকল হতে পারে।',
         triggerFeedback: triggerFeedback,
+        scanActorType: resolvedActorType,
+        stationContext: resolvedStation,
       );
     }
 
@@ -247,6 +264,8 @@ class VerificationRepository {
           messageBn:
               'ফ্যাক্টরি প্যাকিং কিউএ নীতিমালা অনুযায়ী বাতিল: ${parsed.expDateIso} মেয়াদ শেষ হতে মাত্র $remainingDays দিন বাকি (ন্যূনতম ৪৫ দিন প্রয়োজন)।',
           triggerFeedback: triggerFeedback,
+          scanActorType: resolvedActorType,
+          stationContext: resolvedStation,
         );
       }
 
@@ -269,6 +288,8 @@ class VerificationRepository {
         messageBn:
             'সতর্কতা: এই পণ্যটির মেয়াদ ${parsed.expDateIso} তারিখে শেষ হয়ে গেছে — এটি ব্যবহার বা বিক্রি করবেন না।',
         triggerFeedback: triggerFeedback,
+        scanActorType: resolvedActorType,
+        stationContext: resolvedStation,
       );
     }
 
@@ -302,6 +323,8 @@ class VerificationRepository {
         messageBn:
             'সতর্কতা: এই ব্যাচটি (${blacklistMatch.serialOrBatch}) অফলাইন রিকল তালিকায় রয়েছে (${blacklistMatch.reason}) — অবিলম্বে পণ্যটি আলাদা করে রাখুন।',
         triggerFeedback: triggerFeedback,
+        scanActorType: resolvedActorType,
+        stationContext: resolvedStation,
       );
     }
 
@@ -333,6 +356,8 @@ class VerificationRepository {
         messageBn:
             'সতর্কতা: একই প্যাকিং সেশনে আরেকটি কার্টনে এই সিরিয়ালটি (${parsed.rawSerial}) পাওয়া গেছে — এটি একটি ক্লোন বা ডুপ্লিকেট কার্টন হতে পারে।',
         triggerFeedback: triggerFeedback,
+        scanActorType: resolvedActorType,
+        stationContext: resolvedStation,
       );
     }
 
@@ -377,6 +402,8 @@ class VerificationRepository {
         messageBn:
             'যাচাইকৃত আসল — পণ্যটি পূর্বে $dateFormatted তারিখে আপনার এই ডিভাইসে নিবন্ধিত হয়েছিল।',
         triggerFeedback: triggerFeedback,
+        scanActorType: resolvedActorType,
+        stationContext: resolvedStation,
       );
     }
 
@@ -399,6 +426,8 @@ class VerificationRepository {
       messageBn:
           'বাইরের বক্স ও ভেতরের গোপন ক্রিপ্টোগ্রাফিক ট্যাগ শতভাগ মিলেছে — পণ্যটি সম্পূর্ণ আসল এবং মেয়াদোত্তীর্ণ নয়।',
       triggerFeedback: triggerFeedback,
+      scanActorType: resolvedActorType,
+      stationContext: resolvedStation,
     );
   }
 
@@ -413,6 +442,8 @@ class VerificationRepository {
     required ({double? lat, double? lng}) coords,
     required int elapsedMicroseconds,
     required bool triggerFeedback,
+    required String scanActorType,
+    String? stationContext,
   }) async {
     final keyRing = await _keystoreService.getPublicKeyRing();
     final outcome = await _cryptoService.verifyMasterCarton(payload, keyRing);
@@ -459,6 +490,8 @@ class VerificationRepository {
           ? 'সিল করা মাস্টার কার্টন ${payload.cartonSerial} এর স্বাক্ষর ও ${payload.unitCount} ইউনিটের মার্কেল রুট অফলাইনে যাচাইকৃত।'
           : 'মাস্টার কার্টন ${payload.cartonSerial} এর স্বাক্ষর বিশ্বস্ত কী রিংয়ের সাথে মিলছে না — সিল করা চালান গ্রহণ করবেন না।',
       triggerFeedback: triggerFeedback,
+      scanActorType: scanActorType,
+      stationContext: stationContext,
       factoryIdOverride: factoryId,
       batchIdOverride: batchId,
     );
@@ -481,6 +514,8 @@ class VerificationRepository {
     required String messageEn,
     required String messageBn,
     required bool triggerFeedback,
+    required String scanActorType,
+    String? stationContext,
     DateTime? priorRegisteredDate,
     bool nearExpiryFactoryQa = false,
     String? blacklistReason,
@@ -515,6 +550,8 @@ class VerificationRepository {
       sessionId: sessionId,
       latencyMs: latencyMs,
       scanSeq: scanSeq,
+      scanActorType: scanActorType,
+      stationContext: stationContext,
     );
 
     final persisted = await _databaseHelper.insertScanRecord(record);

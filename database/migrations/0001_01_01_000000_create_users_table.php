@@ -13,7 +13,7 @@ return new class extends Migration
             $table->string('name');
             $table->string('email')->unique();
             $table->string('password_hash');
-            $table->enum('role', ['global_buyer', 'factory_qa', 'admin'])->default('global_buyer')->index();
+            $table->enum('role', ['global_buyer', 'factory_qa', 'factory_worker', 'factory_admin', 'admin', 'customer'])->default('global_buyer')->index();
             $table->enum('language_pref', ['en', 'bn'])->default('en');
             $table->string('factory_id', 32)->nullable()->index();
             $table->rememberToken();

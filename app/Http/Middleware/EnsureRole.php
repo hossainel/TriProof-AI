@@ -3,8 +3,10 @@
 namespace App\Http\Middleware;
 
 use Closure;
+use Illuminate\Auth\AuthenticationException;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
 class EnsureRole
 {
@@ -13,11 +15,11 @@ class EnsureRole
         $user = $request->user();
 
         if (! $user) {
-            abort(401);
+            throw new AuthenticationException('Authentication is required.');
         }
 
         if (! in_array($user->role->value, $roles, true)) {
-            abort(403, 'Your account role cannot access this area.');
+            throw new AccessDeniedHttpException('Your account role cannot access this area.');
         }
 
         return $next($request);

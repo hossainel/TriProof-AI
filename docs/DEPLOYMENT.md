@@ -1,6 +1,6 @@
 # TriProof AI — Setup, Testing & Deployment
 
-This document is the canonical operations runbook for v2.1.1.1. All commands assume the repository root unless stated otherwise.
+This document is the canonical operations runbook for v2.2.0. All commands assume the repository root unless stated otherwise.
 
 ## 1. Prerequisites
 
@@ -38,19 +38,50 @@ php artisan view:cache
 npm run build
 ```
 
-The suite covers cryptographic signing, quota locks, QR normalization, seven-stage verification, all five MCP tools, docs publishing, RAG fallbacks, HMAC webhooks, and German Tank analytics. Optional services are disabled in tests, so gates pass without Neo4j, vector DBs, DuckDB, Ollama, llama.cpp, or webhooks.
+The suite covers cryptographic signing, quota locks, QR normalization, seven-stage verification, MCP tools, docs publishing, RAG fallbacks, HMAC webhooks, and German Tank analytics. Optional services are disabled in tests, so gates pass without Neo4j, vector DBs, DuckDB, Ollama, llama.cpp, or webhooks.
 
-## 4. Flutter APK build
+## 4. Flutter dual-flavor APK build
 
 ```bash
 cd mobile
 flutter pub get
 flutter analyze --no-fatal-infos
 flutter test
-flutter build apk --release --no-tree-shake-icons
+
+APP_URL=https://triproofai.xyz
+PUB_KEY=$(curl -fsSL "$APP_URL/.well-known/triproof-key.json" \
+  | python3 -c 'import json,sys; print(json.load(sys.stdin)["data"]["public_key_base64"])')
+BUILD_MS=$(date +%s000)
+
+flutter build apk --release --flavor factory -t lib/main_factory.dart --no-tree-shake-icons \
+  --build-name=2.2.0 --build-number=4 \
+  --dart-define=API_BASE_URL="$APP_URL" \
+  --dart-define=UNIVERSAL_PUBLIC_KEY="$PUB_KEY" \
+  --dart-define=BUILD_EPOCH_MS="$BUILD_MS"
+
+flutter build apk --release --flavor customer -t lib/main_customer.dart --no-tree-shake-icons \
+  --build-name=2.2.0 --build-number=4 \
+  --dart-define=API_BASE_URL="$APP_URL" \
+  --dart-define=UNIVERSAL_PUBLIC_KEY="$PUB_KEY" \
+  --dart-define=BUILD_EPOCH_MS="$BUILD_MS"
 ```
 
-The universal output is `mobile/build/app/outputs/flutter-apk/app-release.apk`. For split ABIs, add `--split-per-abi`. Production builds pin `API_BASE_URL` (live deployment URL, e.g. `https://t.focusautomobiles.com`) and `UNIVERSAL_PUBLIC_KEY` from the live `/.well-known/triproof-key.json` response; verify it is 32 bytes after Base64-decoding. If material icon tree-shaking fails because of a font-cache mismatch, `--no-tree-shake-icons` is required.
+Outputs are `mobile/build/app/outputs/flutter-apk/app-factory-release.apk` (`com.triproof.factory`) and `app-customer-release.apk` (`com.triproof.customer`). Add `--split-per-abi` for customer split APKs. The universal public key is not a secret, but verify it is 32 bytes after Base64-decoding. If Material icon tree-shaking fails because of a font-cache mismatch, `--no-tree-shake-icons` is required.
+
+Publish the APKs by copying them to `public/downloads/app-factory-release.apk` / `app-customer-release.apk`, or point `TRIPROOF_FACTORY_APK` and `TRIPROOF_CUSTOMER_APK*` at GitHub Releases. The public `/downloads` page is linked from the navbar and footer.
+
+Desktop studio and NodeMCU firmware are optional station tooling. The desktop
+GUI needs the OS tkinter package (`python3-tk` / `python3-tkinter`); its pytest
+suite does not require a display:
+
+```bash
+cd desktop/triproof-nfc-studio
+python -m venv .venv && .venv/bin/pip install -r requirements.txt
+.venv/bin/python -m pytest -q
+.venv/bin/python run.py
+```
+
+Flash the ESP8266 with PlatformIO from `hardware/nodemcu-pn532/`. Put `config.h` inside the sketch folder (copy `include/config.example.h`, or keep safe defaults), then `pio run -e verifier -t upload` or `pio run -e writer -t upload`. Arduino IDE works too: open `triproof_nfc_verifier/triproof_nfc_verifier.ino` or `nfc_card_writer/nfc_card_writer.ino` (each `.ino` sits in its own identically named folder) on a `NodeMCU 1.0 (ESP-12E Module)` with ESP8266 core + `Adafruit PN532`, `ArduinoJson` (7.x) and `Crypto` (Rhys Weatherley); it ships safe per-sketch `config.h` defaults for first click. Set `TRIPROOF_IOT_DEVICE_KEY` on the server and the same key as `IOT_DEVICE_KEY` in `config.h`.
 
 ## 5. Zero-SSH cPanel deployment
 
@@ -61,7 +92,7 @@ The universal output is `mobile/build/app/outputs/flutter-apk/app-release.apk`. 
 5. Make `storage/`, `storage/framework/*`, `bootstrap/cache/`, and `public/uploads/` writable.
 6. Run `php artisan migrate --seed --force`, `php artisan storage:link`, `php artisan config:cache`, `php artisan route:cache`, and `php artisan view:cache` from the hosting file manager or terminal if available.
 7. Schedule `* * * * * php artisan schedule:run >> /dev/null 2>&1` for daily Merkle anchoring.
-8. Verify `/up`, `/.well-known/triproof-key.json`, `/docs`, `/verify`, and an admin login.
+8. Verify `/up`, `/.well-known/triproof-key.json`, `/downloads`, `/docs`, `/verify`, and an admin login.
 
 `CPANEL_DEPLOY.txt` is included in the archive with the same checklist.
 

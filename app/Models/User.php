@@ -14,6 +14,7 @@ class User extends Authenticatable
     protected $fillable = [
         'name',
         'email',
+        'phone',
         'password_hash',
         'role',
         'language_pref',
@@ -66,7 +67,12 @@ class User extends Authenticatable
 
     public function isFactory(): bool
     {
-        return $this->role === UserRole::FactoryQa;
+        return $this->role->isFactoryRole();
+    }
+
+    public function isCustomer(): bool
+    {
+        return $this->role->isCustomer();
     }
 
     public function hasFactoryAccess(string $factoryId): bool

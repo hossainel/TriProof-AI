@@ -181,6 +181,7 @@ class DemoMockCloudApiClient implements CloudApiClient {
   Future<CrossCheckBatchResponse> postOnlineCrossCheck({
     required String deviceToken,
     required List<ScanRecord> records,
+    String? authToken,
   }) async {
     final now = DateTime.now().toUtc();
     final verdicts = <CrossCheckVerdictItem>[];

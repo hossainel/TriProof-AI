@@ -29,6 +29,10 @@ class SerialRegistry extends Model
         'claimed_device_token',
         'claimed_at',
         'claimed_gps',
+        'owner_user_id',
+        'paired_at',
+        'paired_by',
+        'station_id',
         'rework_parent_serial',
     ];
 
@@ -40,6 +44,7 @@ class SerialRegistry extends Model
             'exp_date' => 'date',
             'status' => SerialStatus::class,
             'claimed_at' => 'datetime',
+            'paired_at' => 'datetime',
         ];
     }
 
@@ -51,6 +56,16 @@ class SerialRegistry extends Model
     public function scans(): HasMany
     {
         return $this->hasMany(ScanLog::class, 'outer_serial', 'outer_serial');
+    }
+
+    public function owner(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'owner_user_id');
+    }
+
+    public function pairedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'paired_by');
     }
 
     public function scopeForBatch($query, string $factoryId, string $machineId, string $batchId)
