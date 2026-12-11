@@ -5,6 +5,11 @@
 
     RewriteEngine On
 
+    # Require HTTPS for production serving.
+    RewriteCond %{HTTPS} !=on
+    RewriteCond %{HTTP:X-Forwarded-Proto} !https [NC]
+    RewriteRule ^(.*)$ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
     # Handle Authorization Header
     RewriteCond %{HTTP:Authorization} .
     RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
@@ -23,3 +28,18 @@
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteRule ^ index.php [L]
 </IfModule>
+
+# Never serve hidden files or sensitive backup/key files.
+<FilesMatch "(^\.|(?:\.env|\.log|\.sql|\.sqlite|\.sqlite3|\.bak|\.backup|\.key|\.pem|\.crt)$)">
+    Require all denied
+</FilesMatch>
+
+# Android PWA / app downloads.
+<IfModule mod_mime.c>
+    AddType application/vnd.android.package-archive .apk
+    AddType application/zip .zip
+</IfModule>
+
+# Explicitly protect sensitive directories if requests reach Apache first.
+RedirectMatch 403 (^|/)\.git(/|$)
+RedirectMatch 403 (^|/)(storage|vendor|app|bootstrap|config|database|routes|resources)(/|$)

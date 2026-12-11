@@ -1,0 +1,187 @@
+TRIPROOF AI v2.2.0 — cPanel DEPLOYMENT
+=====================================
+
+Live URL: https://triproofai.xyz
+Package:  dist/triproof-cpanel-v2.2.zip
+Build:    ./scripts/build-cpanel-release.sh  (from a committed repo; HEAD only)
+Commit:   built from the committed checkout; local .env/vendor are untouched.
+
+Requirements
+------------
+- cPanel shared hosting with **PHP 8.2, 8.3 or 8.4** (`^8.2`; PHP 8.4 recommended
+  where shown in cPanel; verify your exact version in MultiPHP Manager).
+- PHP extensions: pdo_mysql (PDO MySQL), pdo_sqlite optional, openssl, mbstring,
+  json, sodium, gd, zip, curl, ctype, fileinfo, tokenizer, dom/xml, mysqlnd,
+  bcmath, intl if offered. `sodium` is required; `paragonie/sodium_compat`
+  helps but PHP native sodium is preferred.
+- MySQL 8+ or MariaDB 10.6+ database + database user with SELECT/INSERT/UPDATE/
+  DELETE/CREATE/ALTER/INDEX/REFERENCES/DROP (DROP only if migrations need it;
+  the v2.2 additive migrations do not require DROP TRUNCATE).
+- No Composer/SSH required; `vendor/` is preinstalled.
+- No Node.js required on cPanel; `public/build` assets are prebuilt.
+- Disk space for application, uploads, storage and two ~112 MB APKs per release.
+- HTTPS/SSL + wildcard not required; certificate for `triproofai.xyz` required.
+
+Document root / folder layout
+-----------------------------
+Preferred: domain `triproofai.xyz` Document Root = `/home/YOUR_USER/triproof-app/public`.
+Extract package into `/home/YOUR_USER/triproof-app` (not inside `public_html`
+if you can set Document Root).
+
+Zip contents already contain `public/.htaccess`; **do not overwrite an existing
+production `.env`.** No `.env` is included in this package.
+
+File Manager steps
+------------------
+1. **Backup first.** In phpMyAdmin export the MySQL database. In cPanel File
+   Manager or backup, copy current application folder + `.env`. Save existing
+   Ed25519 `HQ_PRIVATE_SIGNING_KEY`, `UNIVERSAL_PUBLIC_VERIFICATION_KEY`,
+   `APP_KEY`, `JWT_SECRET`, `MCP_API_KEY`, `TRIPROOF_*`, `NEO4J_*`, `VECTOR_*`.
+   Do not run `php artisan triproof:keys --write` on an existing funded/
+   production install; it would break existing signatures.
+2. `git pull origin main` or upload/extract `triproof-cpanel-v2.2.zip`.
+   Never overwrite `.env`, `storage/`, `public/uploads/`, `public/downloads/`
+   custom releases or production logs without checking. Extract into a fresh
+   app folder when possible and copy only needed existing storage + .env back.
+3. If `.env` does not exist (fresh install), copy `.env.cpanel.example` to
+   `.env`. **Do not commit `.env`.** If upgrading, leave current `.env` in place.
+   Preserve `HQ_PRIVATE_SIGNING_KEY`, `UNIVERSAL_PUBLIC_VERIFICATION_KEY`,
+   `APP_KEY`, `JWT_SECRET`, database credentials. Required values:
+   - `APP_URL=https://triproofai.xyz`
+   - `APP_ENV=production`, `APP_DEBUG=false`, `APP_TIMEZONE=Asia/Dhaka`
+   - `DB_CONNECTION=mysql`, `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`,
+     `DB_PASSWORD` from cPanel
+   - `SESSION_DRIVER=database`, `CACHE_STORE=database`, `QUEUE_CONNECTION=database`
+   - `CORS_ALLOWED_ORIGINS=https://triproofai.xyz`
+   - `TRIPROOF_FACTORY_APK=/downloads/app-factory-release.apk`
+   - `TRIPROOF_CUSTOMER_APK=/downloads/app-customer-release.apk`
+   - `TRIPROOF_CUSTOMER_APK_ARM64`, `TRIPROOF_CUSTOMER_APK_ARMEABI`,
+     `TRIPROOF_DESKTOP_DOWNLOAD`, `TRIPROOF_RELEASE_NOTES_URL` optional
+   - `TRIPROOF_IOT_DEVICE_KEY` random >=16 chars; match hardware `IOT_DEVICE_KEY`
+   - `MCP_API_KEY`, `MCP_API_KEY_USER_ID`, `RATE_LIMIT_MCP` optional read-only MCP
+   - `NEO4J_URI`, `NEO4J_USER`, `NEO4J_PASSWORD`, `NEO4J_DATABASE` optional
+   - `VECTOR_DB_URL`, `VECTOR_DB_COLLECTION`, `VECTOR_DB_TIMEOUT` optional
+   - `DUCKDB_PATH`, `ANALYTICS_SNAPSHOT_DIR` optional
+   - `AI_PROVIDER`, `AI_API_KEY`, `AI_MODEL`, `LOCAL_AI_*` optional
+4. Set permissions `775` (or host-recommended) for `storage/`, `storage/app`,
+   `storage/framework`, `storage/framework/cache`, `storage/framework/cache/data`,
+   `storage/framework/sessions`, `storage/framework/views`, `storage/logs`,
+   `bootstrap/cache`, `public/uploads`, `public/downloads`. `.gitignore` files
+   in empty cache/log directories should remain. `775` vs `755`/`644` file modes:
+   files `644`, directories `755`, writable dirs `775`; use `775` recursively only
+   on writable runtime dirs, not on `.env`. Keep `.env` readable by PHP, not
+   world-writable; `0640` or `0600`. Keep `artisan`, PHP files `644`.
+5. Fresh install only: run `php artisan key:generate`, then
+   `php artisan triproof:keys --write` **only if HQ key is not already set**.
+   Print current public key: `php artisan triproof:keys`. Mobile APKs must use
+   the matching `UNIVERSAL_PUBLIC_KEY`; if production key differs from the key
+   embedded in these prebuilt APKs, rebuild both APKs with
+   `UNIVERSAL_PUBLIC_KEY=<live-public-key>` and `API_BASE_URL=https://triproofai.xyz`,
+   or in apps use **Update Offline Data from Website** / trust sync.
+
+MultiPHP + verification
+-----------------------
+cPanel → **MultiPHP Manager** → select `triproofai.xyz`, choose PHP `8.2`,
+`8.3` or `8.4`; confirm `php -v` in Terminal says the same. Confirm PHP
+extensions in cPanel `phpinfo` or `php -m`. Confirm `OPENSSL`, `SODIUM`, `PDO`,
+`PDO_MYSQL`, `MBSTRING`, `GD`, `ZIP`, `CURL`. Ensure `memory_limit >= 256M`,
+`max_execution_time` reasonable, `upload_max_filesize` / `post_max_size` adequate.
+Match PHP version used by `scripts/build-cpanel-release.sh`, or prefer rebuilding
+inside the server. `composer.json` `php: ^8.2`, Laravel 12.
+
+Terminal steps
+--------------
+```bash
+cd /home/YOUR_USER/triproof-app
+php -v
+php artisan config:clear
+php artisan route:clear
+php artisan view:clear
+php artisan cache:clear
+php artisan migrate --force          # runs pending additive v2.2 migrations
+php artisan db:seed --force          # fresh installs only, unless seeding wanted
+php artisan storage:link || true     # cPanel shared hosts may not permit symlink
+php artisan optimize:clear
+php artisan optimize                 # caches config + routes + views + events
+php artisan queue:restart || true
+```
+If no Terminal is included, use cPanel **Cron Jobs** or SSH only if your plan
+offers it; otherwise use `public/cpanel-setup.php` on a fresh install after
+setting uploads securely, then delete it. Alternatively run migration commands
+from cPanel’s PHP terminal/manager. Clear stale caches **after** editing `.env`;
+production `php artisan optimize` requires no local `.env.example` copy.
+
+Schedule cron (once per minute):
+```cron
+* * * * * php /home/YOUR_USER/triproof-app/artisan schedule:run >> /dev/null 2>&1
+```
+Optional queue worker if not `sync`: `php artisan queue:work --sleep=3`.
+
+Downloads
+---------
+Package includes:
+- `public/downloads/app-factory-release.apk`
+- `public/downloads/app-customer-release.apk`
+URLs default to `/downloads/app-factory-release.apk` and
+`/downloads/app-customer-release.apk`. `/downloads` also points at
+`/downloads/triproof-nfc-studio.zip`, optional `*_ARM64`, `*_ARMEABI`, release
+notes; those files/URLs are not all inside this Android-only package.
+`.htaccess` serves `.apk` as `application/vnd.android.package-archive`.
+
+Verify:
+```bash
+curl -fsSI https://triproofai.xyz/downloads/app-factory-release.apk
+curl -fsSI https://triproofai.xyz/downloads/app-customer-release.apk
+curl -fsSL https://triproofai.xyz/downloads -o /dev/null -w '%{http_code}\n'
+curl -fsSL https://triproofai.xyz/docs -o /dev/null -w '%{http_code}\n'
+```
+Downloads page must render English + বাংলা; `/docs`, `/verify`, `/about`,
+`/.well-known/triproof-key.json`, `/api/v1/health`, `/up`, `/api/v1/mcp`
+(with `X-TriProof-Api-Key` for MCP), `/api/v1/iot/nfc-verify` (with
+`X-TriProof-Device-Key`, valid `TP1:` payload; do not use test scan on production
+unless accepted) must respond. `/api/v1/auth/customer/*`, `/factory/pair-labels`,
+`/api/v1/factory/pair-labels`, `/api/v1/serials/{serial}/nfc-payload` require
+appropriate session/factory token; don’t submit real changes for smoke checks.
+
+Database MySQL/MariaDB compatibility
+------------------------------------
+v2.2 migrations are additive + guarded with `Schema::hasColumn`, nullable/default
+rules, short `utf8mb4` columns, and MySQL `ENUM` widening; no SQLite-only SQL.
+See `MIGRATIONS_MYSQL_PREVIEW.sql` (built into `dist/` if generated).
+Run first on staging; backup first. `php artisan migrate --pretend --force`
+where supported, then `php artisan migrate --force`. On shared hosting use
+`utf8mb4` + `utf8mb4_unicode_ci`, innodb; existing Laravel apps may already
+have long `varchar` FK keys; v2.2 adds only short keys/columns. Confirm
+`scan_logs.scan_actor_type`, `scan_logs.affects_ownership`,
+`scan_logs.scanner_user_id`, `scan_logs.station_context`, `users.phone`,
+`serial_registry.owner_user_id`, `serial_registry.paired_at`,
+`serial_registry.paired_by`, `serial_registry.station_id`, `users.role` enums.
+`schema.sql` mirrors migrations for DBA review.
+
+Website copy / package verification
+-----------------------------------
+`public/build/` fresh Vite assets. `MaterialIcons-Regular.otf` inside both APKs;
+builds used `--no-tree-shake-icons`. Domain scan excludes `.git`, `vendor`,
+`node_modules`, `build`, `.dart_tool`, `storage`, `.venv`; no `focusautomobiles`.
+Package excludes `mobile`, `hardware`, `desktop`, `mcp-server`, `n8n`, `tests`,
+`.github`, `.git*`, `node_modules`, `package-lock`, `dist`, `.env`, SQLite test
+DBs, caches, logs. `mcp-server` source is repo-only; if MCP tools are needed on
+cPanel, run separate Node service elsewhere, not in this PHP zip.
+
+Rollback
+--------
+1. Stop cron/scheduler + queue workers; clear app cache.
+2. Restore previous app folder (keep new `.env` + `storage` + `public/uploads`
+   + `public/downloads` unless restoring those intentionally); restore old
+   `public/build` + `vendor`; re-copy preserved `.env`. No new v2.2 migration
+   needs to block code rollback if additive; for DB rollback restore pre-upgrade
+   backup rather than running `migrate:rollback` on production.
+3. `php artisan migrate:status`, `php artisan optimize:clear`,
+   `php artisan optimize`, verify `/up`, `/downloads`, `/docs`, `/verify`.
+4. If APK v2.2 already wrote `scan_actor_type`, `affects_ownership` etc., rolled
+   back old app may not read new columns but additive schema usually harmless;
+   restore DB backup only if necessary.
+5. Revert `TRIPROOF_*` overrides or restore saved `.env`; restore cached config.
+6. Report failed checks with command output; don’t claim success if CI/DB/hardware
+   checks didn’t run.
+echo ok

@@ -47,7 +47,7 @@ Enterprise V2 and the **v2.2 dual-product release** are complete. V2 was introdu
 - MCP contract: `tests/Feature/McpServerTest.php` verifies `mcp:read` JWT/API-key auth and tools/call for all read-only deterministic tools
 - Intelligence contracts: `tests/Feature/IntelligenceServicesTest.php`, `tests/Feature/WebhookSigningTest.php`, and `tests/Unit/SerialGapAnalyticsTest.php` verify graph/RAG fallbacks, HMAC signing, and German Tank math
 - Flutter: `flutter analyze --no-fatal-infos` (no errors or warnings; remaining info-level lints) and **29 tests** passing for the verifier package
-- Release artifacts: `mobile/build/app/outputs/flutter-apk/app-factory-release.apk`, `app-customer-release.apk`, `public/downloads/app-factory-release.apk`, `public/downloads/app-customer-release.apk`, `public/downloads/triproof-nfc-studio.zip`; `dist/triproof-ai-cpanel.zip` / `.tar.gz` are generated only when packaged. `CPANEL_DEPLOY.txt` is included when a cPanel package is generated; it is not committed in this source checkout.
+- Release artifacts: `mobile/build/app/outputs/flutter-apk/app-factory-release.apk`, `app-customer-release.apk`, `public/downloads/app-factory-release.apk`, `public/downloads/app-customer-release.apk`, `public/downloads/triproof-nfc-studio.zip`. `scripts/build-cpanel-release.sh` packages committed `HEAD` into ignored `dist/triproof-cpanel-v2.2.zip`, includes both APKs + `CPANEL_DEPLOY.txt` + `.env.cpanel.example`, generated `public/build`, production `vendor`, cPanel `.htaccess`, `cpanel-public_html-bridge`, `cpanel-single-folder`, and `MIGRATIONS_MYSQL_PREVIEW.sql`.
 
 ## Bloom / offline-package constraint
 

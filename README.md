@@ -178,21 +178,25 @@ Use a dedicated MySQL-compatible test database (default `triproof_testing`). The
 
 ## Zero-SSH cPanel deployment
 
-The deployment archive `dist/triproof-ai-cpanel.zip` contains the Laravel web application, committed `public/build` assets, and Composer `vendor/` so the one-click installer works without SSH. It excludes `mobile/`, `node_modules/`, `.git/`, local `.env` files, and local test caches.
+Repeatable cPanel package from **committed `HEAD`**, with fresh Vite assets, production-only Composer `vendor/`, and both built v2.2 Android release APKs. Local `.env`, dev `vendor/`, caches, `mobile/`, `hardware/`, `desktop/`, `mcp-server/`, `n8n/`, `tests/`, `.github/`, `node_modules/`, and SQLite test DBs are not packaged.
 
-1. In cPanel, create the database and database user; note the database name, username, and `<YOUR_DB_PASSWORD>`.
-2. Upload `dist/triproof-ai-cpanel.zip` to the hosting account and extract it into the web root (or an application directory whose `public/` folder is the document root).
-3. Ensure the document root points to `public/`. If the host exposes the project root, use the included root `.htaccess` fallback.
-4. Create `.env` from `.env.example` and set `APP_ENV=production`, `APP_DEBUG=false`, `APP_URL`, `DB_*`, session/cookie security, CORS origins, and the public verification key placeholder `<UNIVERSAL_PUBLIC_KEY>` if a pre-provisioned key is used.
-5. Make `storage/`, `storage/framework/*`, `bootstrap/cache/`, and `public/uploads/` writable by the web server user.
-6. Visit `https://triproofai.xyz/cpanel-setup.php` once. The setup script checks PHP/extensions, creates directories, clears caches, generates `APP_KEY`, `JWT_SECRET`, and Ed25519 keys, writes a locked-down `.env`, runs `php artisan migrate --force` and `php artisan db:seed --force`, then self-deletes.
-7. If the host blocks self-deletion, remove `public/cpanel-setup.php` and any migration-runner helper immediately after setup.
-8. Verify `GET /api/v1/health`, `GET /.well-known/triproof-key.json`, admin login, buyer/factory dashboards, QR export, and a verification scan.
-9. Add the scheduler cron if not already configured by the host:
+```bash
+# Build Factory + Customer release APKs first, then commit source changes.
+./scripts/build-cpanel-release.sh
+# output: dist/triproof-cpanel-v2.2.zip
+```
+
+1. Upload `dist/triproof-cpanel-v2.2.zip`; extract into `/home/YOUR_USER/triproof-app`. **Do not overwrite an existing live `.env`.**
+2. **Fresh install:** copy `.env.cpanel.example` to `.env`, preserve generated keys on upgrades; `APP_URL=https://triproofai.xyz`, `APP_ENV=production`, `APP_DEBUG=false`, MySQL `DB_*`, `SESSION_DRIVER=database`, `CACHE_STORE=database`, `QUEUE_CONNECTION=database`, `CORS_ALLOWED_ORIGINS=https://triproofai.xyz`. Downloads defaults `/downloads/app-factory-release.apk` + `/downloads/app-customer-release.apk`; `TRIPROOF_FACTORY_APK`, `TRIPROOF_CUSTOMER_APK*`, `TRIPROOF_DESKTOP_DOWNLOAD`, `TRIPROOF_RELEASE_NOTES_URL`, `MCP_API_KEY`, `TRIPROOF_IOT_DEVICE_KEY`, optional Neo4j/Qdrant/DuckDB variables are supported.
+3. Set PHP **8.2 / 8.3 / 8.4** in cPanel MultiPHP; verify required extensions. Runtime dirs `storage/`, `storage/framework/*`, `bootstrap/cache/`, `public/uploads/`, `public/downloads/` need web-server write permission. Never overwrite production Ed25519 keys or DB settings. Fresh installs only: `php artisan key:generate`, `php artisan triproof:keys --write`, `php artisan db:seed --force`. Prebuilt APKs match the live key; rebuild with `UNIVERSAL_PUBLIC_KEY=<live-public-key>` if it differs.
+4. **Document root:** `/home/YOUR_USER/triproof-app/public`. **If Document Root cannot change:** use included `cpanel-public_html-bridge/` + `cpanel-single-folder/`; `CPANEL_DEPLOY.txt`. In bridge layout, copy `cpanel-public_html-bridge/` into `public_html`, place app in `/home/YOUR_USER/triproof-app`, serve `public_html`, not `triproof-app`.
+5. Terminal/cPanel helper: `php artisan migrate --force`, `php artisan storage:link`, `php artisan optimize:clear`, `php artisan optimize`. Review `dist/MIGRATIONS_MYSQL_PREVIEW.sql`. Rollback steps + full checklist in `CPANEL_DEPLOY.txt`. Scheduler cron:
 
 ```cron
-* * * * * cd /path/to/TriProof-AI && php artisan schedule:run >> /dev/null 2>&1
+* * * * * php /home/YOUR_USER/triproof-app/artisan schedule:run >> /dev/null 2>&1
 ```
+
+Verify `/up`, `/api/v1/health`, `/.well-known/triproof-key.json`, `/downloads`, `/docs`, `/verify`, admin login, `GET /downloads/app-factory-release.apk`, `GET /downloads/app-customer-release.apk`. **One-click zero-SSH fresh install:** upload the zip, create `.env`, then `https://triproofai.xyz/cpanel-setup.php`; it prepares dirs/caches/keys, runs migrations + seed, self-deletes. Delete `public/cpanel-setup.php` manually if blocked. Never leave it on an upgraded production install.
 
 For manual VPS deployment, run `composer install --no-dev --optimize-autoloader`, `npm ci && npm run build`, `php artisan key:generate`, `php artisan triproof:keys --write`, `php artisan migrate --force`, `php artisan db:seed --force`, `php artisan optimize`, and configure TLS plus secure cookies.
 

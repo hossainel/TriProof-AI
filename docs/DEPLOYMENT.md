@@ -85,16 +85,20 @@ Flash the ESP8266 with PlatformIO from `hardware/nodemcu-pn532/`. Put `config.h`
 
 ## 5. Zero-SSH cPanel deployment
 
-1. Download `dist/triproof-ai-cpanel.zip` (or `.tar.gz`).
-2. Extract into the hosting application directory. Map the document root to `public/`.
-3. Create a MySQL database/user and copy `.env.example` to `.env`; set `APP_URL`, `DB_*`, `APP_KEY`, admin credentials, and the public universal key.
-4. Ensure PHP 8.2+ with the extensions listed above. `vendor/` is preinstalled, so no SSH Composer access is required.
-5. Make `storage/`, `storage/framework/*`, `bootstrap/cache/`, and `public/uploads/` writable.
-6. Run `php artisan migrate --seed --force`, `php artisan storage:link`, `php artisan config:cache`, `php artisan route:cache`, and `php artisan view:cache` from the hosting file manager or terminal if available.
-7. Schedule `* * * * * php artisan schedule:run >> /dev/null 2>&1` for daily Merkle anchoring.
-8. Verify `/up`, `/.well-known/triproof-key.json`, `/downloads`, `/docs`, `/verify`, and an admin login.
+```bash
+# Build Factory + Customer APKs first; package committed HEAD only.
+./scripts/build-cpanel-release.sh
+# output: dist/triproof-cpanel-v2.2.zip
+```
 
-`CPANEL_DEPLOY.txt` is included in the archive with the same checklist.
+1. Download/upload `dist/triproof-cpanel-v2.2.zip`; extract into application dir. Local `.env`, `vendor/`, `node_modules/`, tests/dev folders, `.git*`, caches, SQLite test DBs, `mobile/`, `hardware/`, `desktop/`, `mcp-server/`, `n8n/`, `.github/` are excluded. No `.env` is shipped.
+2. Fresh `.env` from `.env.cpanel.example`; on upgrades **keep production `.env`** and preserve `APP_KEY`, `JWT_SECRET`, Ed25519 `HQ_PRIVATE_SIGNING_KEY`, `UNIVERSAL_PUBLIC_VERIFICATION_KEY`, DB + secrets. `APP_URL=https://triproofai.xyz`, `APP_URL`, `DB_*`, `APP_KEY`, admin credentials, `CORS_ALLOWED_ORIGINS=https://triproofai.xyz`. v2.2 `TRIPROOF_*`, `MCP_*`, `TRIPROOF_IOT_DEVICE_KEY`, optional `NEO4J_*`, `VECTOR_DB_*`, `DUCKDB_PATH`, `ANALYTICS_SNAPSHOT_DIR`, `LOCAL_AI_*`, `AI_*` settings included.
+3. PHP 8.2/8.3/8.4 + listed extensions; `vendor/` preinstalled. Map `public/` document root. Included `public/.htaccess`, `cpanel-public_html-bridge/`, `cpanel-single-folder/`. Use `cpanel-public_html-bridge` into `public_html` + app at `/home/YOUR_USER/triproof-app` when Document Root cannot change; use `cpanel-single-folder/.htaccess` for single-domain layout. Public `.htaccess` enforces HTTPS, blocks dot/sensitive paths, serves `.apk`, rewrites Laravel.
+4. `storage/`, `storage/framework/*`, `bootstrap/cache/`, `public/uploads/`, `public/downloads/` writable; safe `.gitignore` placeholders retained; caches/logs cleared. `/downloads/app-factory-release.apk`, `/downloads/app-customer-release.apk`, `TRIPROOF_FACTORY_APK`, `TRIPROOF_CUSTOMER_APK*`, `TRIPROOF_DESKTOP_DOWNLOAD`, `TRIPROOF_RELEASE_NOTES_URL`. Apps may need rebuild or trust sync if production key differs from bundled key.
+5. Run `php artisan migrate --force`, `php artisan storage:link`, `php artisan optimize:clear`, `php artisan optimize`. Fresh seeding only `php artisan db:seed --force`. Review `MIGRATIONS_MYSQL_PREVIEW.sql`. MySQL 8 / MariaDB 10.6+; backup first. Schedule `* * * * * php artisan schedule:run >> /dev/null 2>&1`. **Rollback + File Manager + MultiPHP + Terminal instructions in `CPANEL_DEPLOY.txt`.**
+6. Verify `/up`, `/api/v1/health`, `/.well-known/triproof-key.json`, `/downloads`, `/docs`, `/verify`, admin login, both APK `curl -fsSI`, and verification script. No production check should claim pass unless run.
+
+**One-click fresh install:** `public/cpanel-setup.php`, which checks PHP/extensions, prepares dirs, clears caches, creates keys + `.env`, runs migrate + seed, self-deletes; remove it manually if blocked. Do not use it over an existing production `.env`.
 
 ## 6. Optional services
 

@@ -1,0 +1,57 @@
+# Single-domain Laravel template for hosts where you cannot change Document Root.
+# Layout: /home/YOUR_USER/public_html/DOMAIN/.htaccess + this Laravel repo.
+# APP_URL=https://triproofai.xyz
+<IfModule mod_rewrite.c>
+    <IfModule mod_negotiation.c>
+        Options -MultiViews -Indexes
+    </IfModule>
+
+    RewriteEngine On
+
+    # Hard-block sensitive application files/directories before any routing.
+    RewriteRule ^(?:app|bootstrap|config|database|desktop|hardware|mcp-server|mobile|node_modules|resources|routes|scripts|storage|tests|vendor)(?:/|$) - [F,L]
+    RewriteRule ^(?:\.env(?:\..*)?|\.git(?:/.*)?|\.gitignore|\.htpasswd|composer\.(json|lock)|package(?:-lock)?\.json|phpunit\.xml.*|artisan)$ - [F,L]
+    RewriteRule (?:^|/)\.[^/]+(?:$|/) - [F,L]
+
+    # HTTPS.
+    RewriteCond %{HTTPS} !=on
+    RewriteCond %{HTTP:X-Forwarded-Proto} !https [NC]
+    RewriteRule ^(.*)$ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
+    # Preserve API headers.
+    RewriteCond %{HTTP:Authorization} .
+    RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+    RewriteCond %{HTTP:x-xsrf-token} .
+    RewriteRule .* - [E=HTTP_X_XSRF_TOKEN:%{HTTP:x-xsrf-token}]
+
+    # Serve real public files from public/ first.
+    RewriteCond %{REQUEST_URI} !^/public/
+    RewriteCond %{DOCUMENT_ROOT}/public%{REQUEST_URI} -f
+    RewriteRule ^(.*)$ public/$1 [L]
+
+    # Trailing slashes.
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteCond %{REQUEST_URI} (.+)/$
+    RewriteRule ^ %1 [L,R=301]
+
+    # Laravel front controller.
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteCond %{REQUEST_URI} !^/public/
+    RewriteRule ^ public/index.php [L]
+
+    # If request was rewritten to /public/..., serve its Laravel public file.
+    RewriteCond %{REQUEST_URI} ^/public/
+    RewriteCond %{DOCUMENT_ROOT}%{REQUEST_URI} !-f
+    RewriteCond %{DOCUMENT_ROOT}%{REQUEST_URI} !-d
+    RewriteRule ^public/(.*)$ public/index.php [L]
+</IfModule>
+
+<FilesMatch "(^\.|(?:\.env|\.log|\.sql|\.sqlite|\.sqlite3|\.bak|\.backup|\.key|\.pem|\.crt)$)">
+    Require all denied
+</FilesMatch>
+
+<IfModule mod_mime.c>
+    AddType application/vnd.android.package-archive .apk
+    AddType application/zip .zip
+</IfModule>
